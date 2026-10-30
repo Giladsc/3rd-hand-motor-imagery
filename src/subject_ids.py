@@ -23,8 +23,15 @@ recorded::
         "source_id": "ABC",              # prefix of Recordings/ABC_MI*.xdf
         "bad_electrodes": ["TP9"],       # dropped before referencing
         "needs_channel_rename": false,   # recordings with swapped channel labels
-        "cohort": "study"                # 'study' or 'pilot'
+        "cohort": "study",               # 'study', 'pilot' or 'excluded'
+        "study_id": "1999"               # the real-time task's subject folder, if any
     }
+
+Study participants are ``S01``, ``S02``, ...; pilots are ``P01``, ... and an
+excluded participant who only appears in the task logs is ``X01``, ... so a
+pseudonym says which cohort it belongs to. ``study_id`` links a participant to
+the real-time task logs (``src/rt_task``), which are filed under the lab's own
+study numbers; it is as private as ``source_id``.
 
 See ``configs/subjects.example.json`` for a fill-in-the-blanks copy.
 
@@ -123,3 +130,21 @@ def bad_electrodes(pseudonym_id, current_path=None):
 def needs_channel_rename(pseudonym_id, current_path=None):
     """Whether this participant's recordings carry swapped channel labels."""
     return bool(entry(pseudonym_id, current_path).get('needs_channel_rename', False))
+
+
+def study_id(pseudonym_id, current_path=None):
+    """The lab study number this participant's task logs are filed under, or None."""
+    return entry(pseudonym_id, current_path).get('study_id')
+
+
+def from_study_id(study_number, current_path=None):
+    """Inverse of study_id: a task-log subject number -> pseudonym.
+
+    Accepts the number as it appears in file names (``1999``) or as a string.
+    """
+    registry = load_registry(current_path)
+    wanted = str(study_number)
+    for key, value in registry.items():
+        if value.get('study_id') is not None and str(value['study_id']) == wanted:
+            return key
+    raise KeyError('%r matches no study_id in %s.' % (wanted, REGISTRY_FILENAME))
