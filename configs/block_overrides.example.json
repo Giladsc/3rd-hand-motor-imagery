@@ -1,0 +1,15 @@
+{
+  "_comment": [
+    "Template for configs/block_overrides.local.json, which is gitignored.",
+    "'overrides' maps a recording file the <SUBJ>_MI<block>.xdf naming does not",
+    "describe to its block, e.g. a continuation recorded after an interruption.",
+    "'notes' holds one free-text note per pseudonym on how the sitting went.",
+    "Both describe individual sessions, so they stay on the acquisition machine."
+  ],
+  "overrides": {
+    "ABC_MI4.xdf": 3
+  },
+  "notes": {
+    "S01": "Block 3 = MI3 + MI4: MI4 is MI3's continuation after an interruption."
+  }
+}

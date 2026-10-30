@@ -1,0 +1,7564 @@
+{
+  "_policy": {
+    "accept": "auto",
+    "decider": "pyprep",
+    "rule": "bads = NoisyChannels.find_all_bads() union over a subject's recordings, on montage-set, average-referenced, 1-100 Hz + 50 Hz notched data",
+    "advisory_methods": [
+      "ransac",
+      "lof"
+    ],
+    "manual_list_used": false,
+    "scan_date": "2026-09-18",
+    "versions": {
+      "mne": "1.9.0",
+      "pyprep": "0.9.0",
+      "autoreject": "0.4.3",
+      "numpy": "1.26.4"
+    },
+    "git_commit": "5d1cfd9",
+    "appended": [
+      {
+        "subjects": [
+          "S21"
+        ],
+        "scan_date": "2026-09-23",
+        "git_commit": "5d1cfd9",
+        "versions": {
+          "mne": "1.9.0",
+          "pyprep": "0.9.0",
+          "autoreject": "0.4.3",
+          "numpy": "1.26.4"
+        },
+        "note": "scanned after the original cohort scan, same decider and thresholds"
+      }
+    ]
+  },
+  "S01": {
+    "bads": [
+      "AF8",
+      "FT10",
+      "FT9",
+      "Fp1",
+      "Fp2",
+      "T7",
+      "TP10"
+    ],
+    "bads_in_group": [
+      "T7",
+      "TP10"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "AF8",
+        "FT10",
+        "FT9",
+        "Fp1",
+        "Fp2",
+        "T7",
+        "TP10"
+      ],
+      "ransac": [
+        "FT10",
+        "FT9",
+        "T7",
+        "T8"
+      ],
+      "lof": [
+        "Fp1",
+        "Fp2"
+      ],
+      "metrics": [
+        "Fp1",
+        "Fp2"
+      ]
+    },
+    "reasons": {
+      "AF8": [
+        "pyprep:psd"
+      ],
+      "FT10": [
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "FT9": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "Fp1": [
+        "amplitude",
+        "lof",
+        "pyprep:deviation",
+        "pyprep:psd"
+      ],
+      "Fp2": [
+        "amplitude",
+        "lof",
+        "pyprep:deviation",
+        "pyprep:psd"
+      ],
+      "T7": [
+        "pyprep:hf_noise",
+        "ransac"
+      ],
+      "T8": [
+        "ransac"
+      ],
+      "TP10": [
+        "pyprep:correlation"
+      ]
+    },
+    "votes": {
+      "Fp1": 3,
+      "Fp2": 3,
+      "FT10": 2,
+      "FT9": 2,
+      "T7": 2,
+      "AF8": 1,
+      "T8": 1,
+      "TP10": 1
+    },
+    "advisory_only": [
+      "T8"
+    ],
+    "per_recording": {
+      "S01_MI1.xdf": {
+        "pyprep": {
+          "AF8": [
+            "pyprep:psd"
+          ],
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "Fp1": [
+            "pyprep:deviation",
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:deviation",
+            "pyprep:psd"
+          ],
+          "T7": [
+            "pyprep:hf_noise"
+          ]
+        },
+        "ransac": {
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      },
+      "S01_MI2.xdf": {
+        "pyprep": {
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "Fp1": [
+            "pyprep:deviation",
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:deviation",
+            "pyprep:psd"
+          ],
+          "T7": [
+            "pyprep:hf_noise"
+          ]
+        },
+        "ransac": {
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      },
+      "S01_MI3.xdf": {
+        "pyprep": {
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      }
+    },
+    "n_recordings": 3,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.109,
+    "suspect_detector": false,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [
+      "T7",
+      "T8",
+      "TP9"
+    ],
+    "detected": "2026-09-17",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S02": {
+    "bads": [
+      "CP4",
+      "CPz",
+      "FC6",
+      "FT10",
+      "FT9",
+      "Iz",
+      "O1",
+      "O2",
+      "Oz",
+      "PO7",
+      "TP10",
+      "TP9"
+    ],
+    "bads_in_group": [
+      "CP4",
+      "CPz",
+      "FC6",
+      "TP10",
+      "TP9"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "CP4",
+        "CPz",
+        "FC6",
+        "FT10",
+        "FT9",
+        "Iz",
+        "O1",
+        "O2",
+        "Oz",
+        "PO7",
+        "TP10",
+        "TP9"
+      ],
+      "ransac": [
+        "CP4",
+        "FC6",
+        "FT9",
+        "Iz"
+      ],
+      "lof": [
+        "TP10"
+      ],
+      "metrics": [
+        "TP10",
+        "TP9"
+      ]
+    },
+    "reasons": {
+      "CP4": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "CPz": [
+        "pyprep:correlation"
+      ],
+      "FC6": [
+        "pyprep:hf_noise",
+        "ransac"
+      ],
+      "FT10": [
+        "pyprep:correlation"
+      ],
+      "FT9": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "Iz": [
+        "pyprep:SNR",
+        "pyprep:correlation",
+        "pyprep:hf_noise",
+        "ransac"
+      ],
+      "O1": [
+        "pyprep:hf_noise",
+        "pyprep:psd"
+      ],
+      "O2": [
+        "pyprep:hf_noise"
+      ],
+      "Oz": [
+        "pyprep:hf_noise"
+      ],
+      "PO7": [
+        "pyprep:hf_noise",
+        "pyprep:psd"
+      ],
+      "TP10": [
+        "amplitude",
+        "isolated",
+        "lof",
+        "pyprep:correlation",
+        "pyprep:psd"
+      ],
+      "TP9": [
+        "isolated",
+        "pyprep:correlation"
+      ]
+    },
+    "votes": {
+      "TP10": 3,
+      "CP4": 2,
+      "FC6": 2,
+      "FT9": 2,
+      "Iz": 2,
+      "TP9": 2,
+      "CPz": 1,
+      "FT10": 1,
+      "O1": 1,
+      "O2": 1,
+      "Oz": 1,
+      "PO7": 1
+    },
+    "advisory_only": [],
+    "per_recording": {
+      "S02_MI1.xdf": {
+        "pyprep": {
+          "CP4": [
+            "pyprep:correlation"
+          ],
+          "CPz": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "Iz": [
+            "pyprep:SNR",
+            "pyprep:correlation",
+            "pyprep:hf_noise"
+          ],
+          "O1": [
+            "pyprep:hf_noise"
+          ],
+          "Oz": [
+            "pyprep:hf_noise"
+          ],
+          "PO7": [
+            "pyprep:hf_noise"
+          ],
+          "TP10": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "CP4": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "Iz": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "TP10": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "TP10": [
+            "amplitude",
+            "isolated"
+          ],
+          "TP9": [
+            "isolated"
+          ]
+        }
+      },
+      "S02_MI2.xdf": {
+        "pyprep": {
+          "CP4": [
+            "pyprep:correlation"
+          ],
+          "CPz": [
+            "pyprep:correlation"
+          ],
+          "FC6": [
+            "pyprep:hf_noise"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "Iz": [
+            "pyprep:SNR",
+            "pyprep:correlation",
+            "pyprep:hf_noise"
+          ],
+          "O1": [
+            "pyprep:hf_noise"
+          ],
+          "O2": [
+            "pyprep:hf_noise"
+          ],
+          "Oz": [
+            "pyprep:hf_noise"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FC6": [
+            "ransac"
+          ],
+          "Iz": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "TP10": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "TP10": [
+            "amplitude",
+            "isolated"
+          ]
+        }
+      },
+      "S02_MI3.xdf": {
+        "pyprep": {
+          "Iz": [
+            "pyprep:SNR",
+            "pyprep:correlation",
+            "pyprep:hf_noise"
+          ],
+          "O1": [
+            "pyprep:hf_noise"
+          ],
+          "O2": [
+            "pyprep:hf_noise"
+          ],
+          "Oz": [
+            "pyprep:hf_noise"
+          ],
+          "PO7": [
+            "pyprep:hf_noise"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "Iz": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "TP10": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "TP10": [
+            "isolated"
+          ]
+        }
+      },
+      "S02_MI4.xdf": {
+        "pyprep": {
+          "Iz": [
+            "pyprep:SNR",
+            "pyprep:correlation",
+            "pyprep:hf_noise"
+          ],
+          "O1": [
+            "pyprep:hf_noise",
+            "pyprep:psd"
+          ],
+          "Oz": [
+            "pyprep:hf_noise"
+          ],
+          "PO7": [
+            "pyprep:hf_noise",
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "Iz": [
+            "ransac"
+          ]
+        },
+        "lof": {},
+        "metrics": {}
+      }
+    },
+    "n_recordings": 4,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.188,
+    "suspect_detector": false,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [],
+    "detected": "2026-09-17",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S03": {
+    "bads": [
+      "AF8",
+      "C6",
+      "FC4",
+      "FC5",
+      "FC6",
+      "FT10",
+      "Fp1",
+      "P7",
+      "T7",
+      "T8",
+      "TP10",
+      "TP7",
+      "TP9"
+    ],
+    "bads_in_group": [
+      "C6",
+      "FC4",
+      "FC5",
+      "FC6",
+      "P7",
+      "T7",
+      "T8",
+      "TP10",
+      "TP7",
+      "TP9"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "AF8",
+        "C6",
+        "FC4",
+        "FC5",
+        "FC6",
+        "FT10",
+        "Fp1",
+        "P7",
+        "T7",
+        "T8",
+        "TP10",
+        "TP7",
+        "TP9"
+      ],
+      "ransac": [
+        "C4",
+        "C5",
+        "C6",
+        "FC5",
+        "FT9",
+        "Iz",
+        "T7",
+        "T8",
+        "TP7"
+      ],
+      "lof": [
+        "AF7",
+        "AF8",
+        "Fp1",
+        "Fp2"
+      ],
+      "metrics": [
+        "Fp1",
+        "TP9"
+      ]
+    },
+    "reasons": {
+      "AF7": [
+        "lof"
+      ],
+      "AF8": [
+        "lof",
+        "pyprep:psd"
+      ],
+      "C4": [
+        "ransac"
+      ],
+      "C5": [
+        "ransac"
+      ],
+      "C6": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FC4": [
+        "pyprep:correlation"
+      ],
+      "FC5": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FC6": [
+        "pyprep:correlation"
+      ],
+      "FT10": [
+        "pyprep:ransac"
+      ],
+      "FT9": [
+        "ransac"
+      ],
+      "Fp1": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "Fp2": [
+        "lof"
+      ],
+      "Iz": [
+        "ransac"
+      ],
+      "P7": [
+        "pyprep:psd"
+      ],
+      "T7": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "T8": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "TP10": [
+        "pyprep:correlation"
+      ],
+      "TP7": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "TP9": [
+        "isolated",
+        "pyprep:correlation"
+      ]
+    },
+    "votes": {
+      "Fp1": 3,
+      "AF8": 2,
+      "C6": 2,
+      "FC5": 2,
+      "T7": 2,
+      "T8": 2,
+      "TP7": 2,
+      "TP9": 2,
+      "AF7": 1,
+      "C4": 1,
+      "C5": 1,
+      "FC4": 1,
+      "FC6": 1,
+      "FT10": 1,
+      "FT9": 1,
+      "Fp2": 1,
+      "Iz": 1,
+      "P7": 1,
+      "TP10": 1
+    },
+    "advisory_only": [
+      "AF7",
+      "C4",
+      "C5",
+      "FT9",
+      "Fp2",
+      "Iz"
+    ],
+    "per_recording": {
+      "S03_MI1.xdf": {
+        "pyprep": {
+          "C6": [
+            "pyprep:correlation"
+          ],
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ],
+          "TP7": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "C5": [
+            "ransac"
+          ],
+          "C6": [
+            "ransac"
+          ],
+          "FC5": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "Iz": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP7": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "Fp1": [
+            "amplitude"
+          ]
+        }
+      },
+      "S03_MI2.xdf": {
+        "pyprep": {
+          "C6": [
+            "pyprep:correlation"
+          ],
+          "FC4": [
+            "pyprep:correlation"
+          ],
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "FC6": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "C5": [
+            "ransac"
+          ],
+          "C6": [
+            "ransac"
+          ],
+          "FC5": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "Fp1": [
+            "amplitude"
+          ]
+        }
+      },
+      "S03_MI3.xdf": {
+        "pyprep": {
+          "AF8": [
+            "pyprep:psd"
+          ],
+          "C6": [
+            "pyprep:correlation"
+          ],
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "P7": [
+            "pyprep:psd"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "C4": [
+            "ransac"
+          ],
+          "C6": [
+            "ransac"
+          ],
+          "FC5": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "Iz": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "Fp1": [
+            "amplitude"
+          ],
+          "TP9": [
+            "isolated"
+          ]
+        }
+      }
+    },
+    "n_recordings": 3,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.203,
+    "suspect_detector": true,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [
+      "FT10",
+      "FT9",
+      "T7",
+      "T8",
+      "TP10",
+      "TP9"
+    ],
+    "detected": "2026-09-17",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S04": {
+    "bads": [
+      "AF3",
+      "AF7",
+      "AF8",
+      "F6",
+      "F8",
+      "FT10",
+      "FT8",
+      "FT9",
+      "Fp1",
+      "Fp2",
+      "T7",
+      "T8",
+      "TP10",
+      "TP9"
+    ],
+    "bads_in_group": [
+      "T7",
+      "T8",
+      "TP10",
+      "TP9"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "AF3",
+        "AF7",
+        "AF8",
+        "F6",
+        "F8",
+        "FT10",
+        "FT8",
+        "FT9",
+        "Fp1",
+        "Fp2",
+        "T7",
+        "T8",
+        "TP10",
+        "TP9"
+      ],
+      "ransac": [
+        "AF3",
+        "AF4",
+        "AF7",
+        "C5",
+        "F6",
+        "FC6",
+        "FT10",
+        "FT9",
+        "Fp1",
+        "T7",
+        "TP10",
+        "TP9"
+      ],
+      "lof": [
+        "AF7",
+        "AF8",
+        "F8",
+        "FT8",
+        "Fp1",
+        "Fp2",
+        "T7",
+        "TP10",
+        "TP9"
+      ],
+      "metrics": [
+        "FT10",
+        "FT9",
+        "T7",
+        "TP10",
+        "TP9"
+      ]
+    },
+    "reasons": {
+      "AF3": [
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "AF4": [
+        "ransac"
+      ],
+      "AF7": [
+        "lof",
+        "pyprep:correlation",
+        "pyprep:deviation",
+        "ransac"
+      ],
+      "AF8": [
+        "lof",
+        "pyprep:correlation",
+        "pyprep:deviation"
+      ],
+      "C5": [
+        "ransac"
+      ],
+      "F6": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "F8": [
+        "lof",
+        "pyprep:correlation"
+      ],
+      "FC6": [
+        "ransac"
+      ],
+      "FT10": [
+        "isolated",
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FT8": [
+        "lof",
+        "pyprep:correlation"
+      ],
+      "FT9": [
+        "isolated",
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "Fp1": [
+        "lof",
+        "pyprep:correlation",
+        "pyprep:deviation",
+        "pyprep:psd",
+        "ransac"
+      ],
+      "Fp2": [
+        "lof",
+        "pyprep:correlation",
+        "pyprep:psd"
+      ],
+      "T7": [
+        "isolated",
+        "lof",
+        "pyprep:correlation",
+        "pyprep:deviation",
+        "ransac"
+      ],
+      "T8": [
+        "pyprep:correlation"
+      ],
+      "TP10": [
+        "isolated",
+        "lof",
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "TP9": [
+        "isolated",
+        "lof",
+        "pyprep:correlation",
+        "ransac"
+      ]
+    },
+    "votes": {
+      "T7": 4,
+      "TP10": 4,
+      "TP9": 4,
+      "AF7": 3,
+      "FT10": 3,
+      "FT9": 3,
+      "Fp1": 3,
+      "AF3": 2,
+      "AF8": 2,
+      "F6": 2,
+      "F8": 2,
+      "FT8": 2,
+      "Fp2": 2,
+      "AF4": 1,
+      "C5": 1,
+      "FC6": 1,
+      "T8": 1
+    },
+    "advisory_only": [
+      "AF4",
+      "C5",
+      "FC6"
+    ],
+    "per_recording": {
+      "S04_MI1.xdf": {
+        "pyprep": {
+          "AF3": [
+            "pyprep:ransac"
+          ],
+          "AF7": [
+            "pyprep:correlation",
+            "pyprep:deviation"
+          ],
+          "AF8": [
+            "pyprep:correlation"
+          ],
+          "F6": [
+            "pyprep:correlation"
+          ],
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:correlation",
+            "pyprep:deviation"
+          ],
+          "Fp2": [
+            "pyprep:correlation"
+          ],
+          "T7": [
+            "pyprep:correlation",
+            "pyprep:deviation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF3": [
+            "ransac"
+          ],
+          "AF7": [
+            "ransac"
+          ],
+          "C5": [
+            "ransac"
+          ],
+          "F6": [
+            "ransac"
+          ],
+          "FC6": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "Fp1": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "F8": [
+            "lof"
+          ],
+          "FT8": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ],
+          "T7": [
+            "lof"
+          ],
+          "TP10": [
+            "lof"
+          ],
+          "TP9": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "FT10": [
+            "isolated"
+          ],
+          "FT9": [
+            "isolated"
+          ],
+          "T7": [
+            "isolated"
+          ],
+          "TP10": [
+            "isolated"
+          ],
+          "TP9": [
+            "isolated"
+          ]
+        }
+      },
+      "S04_MI2.xdf": {
+        "pyprep": {
+          "AF7": [
+            "pyprep:correlation",
+            "pyprep:deviation"
+          ],
+          "AF8": [
+            "pyprep:correlation",
+            "pyprep:deviation"
+          ],
+          "F6": [
+            "pyprep:correlation"
+          ],
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:correlation",
+            "pyprep:deviation",
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:correlation"
+          ],
+          "T7": [
+            "pyprep:correlation",
+            "pyprep:deviation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF3": [
+            "ransac"
+          ],
+          "AF7": [
+            "ransac"
+          ],
+          "F6": [
+            "ransac"
+          ],
+          "FC6": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "Fp1": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "F8": [
+            "lof"
+          ],
+          "FT8": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ],
+          "T7": [
+            "lof"
+          ],
+          "TP10": [
+            "lof"
+          ],
+          "TP9": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "FT10": [
+            "isolated"
+          ],
+          "FT9": [
+            "isolated"
+          ],
+          "T7": [
+            "isolated"
+          ],
+          "TP10": [
+            "isolated"
+          ],
+          "TP9": [
+            "isolated"
+          ]
+        }
+      },
+      "S04_MI3.xdf": {
+        "pyprep": {
+          "AF7": [
+            "pyprep:correlation",
+            "pyprep:deviation"
+          ],
+          "AF8": [
+            "pyprep:correlation",
+            "pyprep:deviation"
+          ],
+          "F6": [
+            "pyprep:correlation"
+          ],
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:correlation",
+            "pyprep:deviation",
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:correlation"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF3": [
+            "ransac"
+          ],
+          "AF4": [
+            "ransac"
+          ],
+          "AF7": [
+            "ransac"
+          ],
+          "F6": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "Fp1": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ],
+          "T7": [
+            "lof"
+          ],
+          "TP9": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "FT9": [
+            "isolated"
+          ],
+          "T7": [
+            "isolated"
+          ],
+          "TP10": [
+            "isolated"
+          ],
+          "TP9": [
+            "isolated"
+          ]
+        }
+      },
+      "S04_MI4.xdf": {
+        "pyprep": {
+          "AF7": [
+            "pyprep:correlation",
+            "pyprep:deviation"
+          ],
+          "AF8": [
+            "pyprep:correlation"
+          ],
+          "F6": [
+            "pyprep:correlation"
+          ],
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:correlation",
+            "pyprep:deviation"
+          ],
+          "Fp2": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "T7": [
+            "pyprep:correlation",
+            "pyprep:deviation"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF3": [
+            "ransac"
+          ],
+          "AF7": [
+            "ransac"
+          ],
+          "F6": [
+            "ransac"
+          ],
+          "FC6": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "Fp1": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ],
+          "T7": [
+            "lof"
+          ],
+          "TP10": [
+            "lof"
+          ],
+          "TP9": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "T7": [
+            "isolated"
+          ],
+          "TP10": [
+            "isolated"
+          ],
+          "TP9": [
+            "isolated"
+          ]
+        }
+      }
+    },
+    "n_recordings": 4,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.219,
+    "suspect_detector": true,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [
+      "FT10",
+      "FT9",
+      "Fp1",
+      "P4",
+      "T7",
+      "T8",
+      "TP10",
+      "TP9"
+    ],
+    "detected": "2026-09-18",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S05": {
+    "bads": [
+      "AF7",
+      "Fp1",
+      "Fp2"
+    ],
+    "bads_in_group": [],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "AF7",
+        "Fp1",
+        "Fp2"
+      ],
+      "ransac": [],
+      "lof": [
+        "AF7",
+        "Fp1",
+        "Fp2"
+      ],
+      "metrics": [
+        "AF7",
+        "AF8",
+        "Fp1",
+        "Fp2"
+      ]
+    },
+    "reasons": {
+      "AF7": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "AF8": [
+        "amplitude"
+      ],
+      "Fp1": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "Fp2": [
+        "amplitude",
+        "lof",
+        "pyprep:deviation",
+        "pyprep:psd"
+      ]
+    },
+    "votes": {
+      "AF7": 3,
+      "Fp1": 3,
+      "Fp2": 3,
+      "AF8": 1
+    },
+    "advisory_only": [
+      "AF8"
+    ],
+    "per_recording": {
+      "S05_MI1.xdf": {
+        "pyprep": {},
+        "ransac": {},
+        "lof": {},
+        "metrics": {
+          "AF7": [
+            "amplitude"
+          ],
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      },
+      "S05_MI2.xdf": {
+        "pyprep": {},
+        "ransac": {},
+        "lof": {},
+        "metrics": {
+          "AF7": [
+            "amplitude"
+          ],
+          "AF8": [
+            "amplitude"
+          ],
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      },
+      "S05_MI3.xdf": {
+        "pyprep": {
+          "AF7": [
+            "pyprep:psd"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:deviation",
+            "pyprep:psd"
+          ]
+        },
+        "ransac": {},
+        "lof": {
+          "AF7": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "AF7": [
+            "amplitude"
+          ],
+          "AF8": [
+            "amplitude"
+          ],
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      }
+    },
+    "n_recordings": 3,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.047,
+    "suspect_detector": false,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [],
+    "detected": "2026-09-18",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S06": {
+    "bads": [
+      "AF7",
+      "AF8",
+      "C1",
+      "F5",
+      "Fp1",
+      "Fp2",
+      "O1",
+      "O2",
+      "Oz",
+      "PO3",
+      "PO4",
+      "PO7",
+      "PO8",
+      "POz",
+      "T7",
+      "T8",
+      "TP10",
+      "TP7",
+      "TP9"
+    ],
+    "bads_in_group": [
+      "C1",
+      "T7",
+      "T8",
+      "TP10",
+      "TP7",
+      "TP9"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "AF7",
+        "AF8",
+        "C1",
+        "F5",
+        "Fp1",
+        "Fp2",
+        "O1",
+        "O2",
+        "Oz",
+        "PO3",
+        "PO4",
+        "PO7",
+        "PO8",
+        "POz",
+        "T7",
+        "T8",
+        "TP10",
+        "TP7",
+        "TP9"
+      ],
+      "ransac": [
+        "FT9",
+        "T8",
+        "TP10",
+        "TP7",
+        "TP9"
+      ],
+      "lof": [
+        "AF7",
+        "AF8",
+        "C1",
+        "Fp1",
+        "Fp2",
+        "TP10"
+      ],
+      "metrics": [
+        "AF7",
+        "AF8",
+        "C1",
+        "FT9",
+        "Fp1",
+        "Fp2",
+        "TP10"
+      ]
+    },
+    "reasons": {
+      "AF7": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "AF8": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "C1": [
+        "amplitude",
+        "isolated",
+        "lof",
+        "pyprep:psd"
+      ],
+      "F5": [
+        "pyprep:psd"
+      ],
+      "FT9": [
+        "isolated",
+        "ransac"
+      ],
+      "Fp1": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "Fp2": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "O1": [
+        "pyprep:psd"
+      ],
+      "O2": [
+        "pyprep:psd"
+      ],
+      "Oz": [
+        "pyprep:psd"
+      ],
+      "PO3": [
+        "pyprep:psd"
+      ],
+      "PO4": [
+        "pyprep:psd"
+      ],
+      "PO7": [
+        "pyprep:psd"
+      ],
+      "PO8": [
+        "pyprep:psd"
+      ],
+      "POz": [
+        "pyprep:psd"
+      ],
+      "T7": [
+        "pyprep:hf_noise"
+      ],
+      "T8": [
+        "pyprep:correlation",
+        "pyprep:psd",
+        "ransac"
+      ],
+      "TP10": [
+        "amplitude",
+        "lof",
+        "pyprep:psd",
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "TP7": [
+        "pyprep:correlation",
+        "pyprep:hf_noise",
+        "ransac"
+      ],
+      "TP9": [
+        "pyprep:SNR",
+        "pyprep:correlation",
+        "pyprep:hf_noise",
+        "pyprep:psd",
+        "ransac"
+      ]
+    },
+    "votes": {
+      "TP10": 4,
+      "AF7": 3,
+      "AF8": 3,
+      "C1": 3,
+      "Fp1": 3,
+      "Fp2": 3,
+      "FT9": 2,
+      "T8": 2,
+      "TP7": 2,
+      "TP9": 2,
+      "F5": 1,
+      "O1": 1,
+      "O2": 1,
+      "Oz": 1,
+      "PO3": 1,
+      "PO4": 1,
+      "PO7": 1,
+      "PO8": 1,
+      "POz": 1,
+      "T7": 1
+    },
+    "advisory_only": [
+      "FT9"
+    ],
+    "per_recording": {
+      "S06_MI1.xdf": {
+        "pyprep": {
+          "AF7": [
+            "pyprep:psd"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "T7": [
+            "pyprep:hf_noise"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP7": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:SNR",
+            "pyprep:correlation",
+            "pyprep:hf_noise"
+          ]
+        },
+        "ransac": {
+          "FT9": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP7": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "AF7": [
+            "amplitude"
+          ],
+          "AF8": [
+            "amplitude"
+          ],
+          "FT9": [
+            "isolated"
+          ],
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      },
+      "S06_MI2.xdf": {
+        "pyprep": {
+          "AF7": [
+            "pyprep:psd"
+          ],
+          "AF8": [
+            "pyprep:psd"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP7": [
+            "pyprep:hf_noise"
+          ],
+          "TP9": [
+            "pyprep:SNR",
+            "pyprep:correlation",
+            "pyprep:hf_noise"
+          ]
+        },
+        "ransac": {
+          "FT9": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP7": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "AF7": [
+            "amplitude"
+          ],
+          "AF8": [
+            "amplitude"
+          ],
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      },
+      "S06_MI3.xdf": {
+        "pyprep": {
+          "AF7": [
+            "pyprep:psd"
+          ],
+          "C1": [
+            "pyprep:psd"
+          ],
+          "F5": [
+            "pyprep:psd"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "O1": [
+            "pyprep:psd"
+          ],
+          "O2": [
+            "pyprep:psd"
+          ],
+          "Oz": [
+            "pyprep:psd"
+          ],
+          "PO3": [
+            "pyprep:psd"
+          ],
+          "PO4": [
+            "pyprep:psd"
+          ],
+          "PO7": [
+            "pyprep:psd"
+          ],
+          "PO8": [
+            "pyprep:psd"
+          ],
+          "POz": [
+            "pyprep:psd"
+          ],
+          "T7": [
+            "pyprep:hf_noise"
+          ],
+          "T8": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "TP10": [
+            "pyprep:psd",
+            "pyprep:ransac"
+          ],
+          "TP9": [
+            "pyprep:SNR",
+            "pyprep:correlation",
+            "pyprep:hf_noise",
+            "pyprep:psd"
+          ]
+        },
+        "ransac": {
+          "T8": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP7": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "C1": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ],
+          "TP10": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "AF7": [
+            "amplitude"
+          ],
+          "C1": [
+            "amplitude",
+            "isolated"
+          ],
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ],
+          "TP10": [
+            "amplitude"
+          ]
+        }
+      }
+    },
+    "n_recordings": 3,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.297,
+    "suspect_detector": true,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [
+      "TP7",
+      "TP9"
+    ],
+    "detected": "2026-09-18",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S07": {
+    "bads": [
+      "F8",
+      "FT10",
+      "FT8",
+      "FT9",
+      "Fp1",
+      "Fp2",
+      "TP10",
+      "TP9"
+    ],
+    "bads_in_group": [
+      "TP10",
+      "TP9"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "F8",
+        "FT10",
+        "FT8",
+        "FT9",
+        "Fp1",
+        "Fp2",
+        "TP10",
+        "TP9"
+      ],
+      "ransac": [
+        "F8",
+        "FT10",
+        "FT7",
+        "FT9",
+        "TP10"
+      ],
+      "lof": [
+        "F8",
+        "Fp1",
+        "Fp2",
+        "TP10"
+      ],
+      "metrics": [
+        "AF3",
+        "AF4",
+        "AF7",
+        "AF8",
+        "F8",
+        "Fp1",
+        "Fp2",
+        "TP10"
+      ]
+    },
+    "reasons": {
+      "AF3": [
+        "amplitude"
+      ],
+      "AF4": [
+        "amplitude"
+      ],
+      "AF7": [
+        "amplitude"
+      ],
+      "AF8": [
+        "amplitude"
+      ],
+      "F8": [
+        "isolated",
+        "lof",
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FT10": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FT7": [
+        "ransac"
+      ],
+      "FT8": [
+        "pyprep:correlation"
+      ],
+      "FT9": [
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "Fp1": [
+        "amplitude",
+        "lof",
+        "pyprep:deviation",
+        "pyprep:psd"
+      ],
+      "Fp2": [
+        "amplitude",
+        "lof",
+        "pyprep:deviation",
+        "pyprep:psd"
+      ],
+      "TP10": [
+        "amplitude",
+        "isolated",
+        "lof",
+        "pyprep:correlation",
+        "pyprep:deviation",
+        "pyprep:psd",
+        "ransac"
+      ],
+      "TP9": [
+        "pyprep:correlation"
+      ]
+    },
+    "votes": {
+      "F8": 4,
+      "TP10": 4,
+      "Fp1": 3,
+      "Fp2": 3,
+      "FT10": 2,
+      "FT9": 2,
+      "AF3": 1,
+      "AF4": 1,
+      "AF7": 1,
+      "AF8": 1,
+      "FT7": 1,
+      "FT8": 1,
+      "TP9": 1
+    },
+    "advisory_only": [
+      "AF3",
+      "AF4",
+      "AF7",
+      "AF8",
+      "FT7"
+    ],
+    "per_recording": {
+      "S07_MI1.xdf": {
+        "pyprep": {
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:ransac"
+          ],
+          "Fp1": [
+            "pyprep:deviation"
+          ],
+          "Fp2": [
+            "pyprep:deviation",
+            "pyprep:psd"
+          ],
+          "TP10": [
+            "pyprep:correlation",
+            "pyprep:deviation",
+            "pyprep:psd"
+          ]
+        },
+        "ransac": {
+          "F8": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT7": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "F8": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ],
+          "TP10": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "AF7": [
+            "amplitude"
+          ],
+          "AF8": [
+            "amplitude"
+          ],
+          "F8": [
+            "isolated"
+          ],
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ],
+          "TP10": [
+            "amplitude",
+            "isolated"
+          ]
+        }
+      },
+      "S07_MI2.xdf": {
+        "pyprep": {
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "TP10": [
+            "pyprep:correlation",
+            "pyprep:deviation",
+            "pyprep:psd"
+          ]
+        },
+        "ransac": {
+          "F8": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ],
+          "TP10": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "AF3": [
+            "amplitude"
+          ],
+          "AF4": [
+            "amplitude"
+          ],
+          "AF7": [
+            "amplitude"
+          ],
+          "AF8": [
+            "amplitude"
+          ],
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ],
+          "TP10": [
+            "amplitude"
+          ]
+        }
+      },
+      "S07_MI3.xdf": {
+        "pyprep": {
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "TP10": [
+            "pyprep:correlation",
+            "pyprep:deviation",
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "F8": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ],
+          "TP10": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "AF7": [
+            "amplitude"
+          ],
+          "AF8": [
+            "amplitude"
+          ],
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ],
+          "TP10": [
+            "amplitude"
+          ]
+        }
+      }
+    },
+    "n_recordings": 3,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.125,
+    "suspect_detector": false,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [
+      "FT8",
+      "TP10"
+    ],
+    "detected": "2026-09-18",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S08": {
+    "bads": [
+      "AF4",
+      "C5",
+      "F5",
+      "FC5",
+      "FT10",
+      "FT9",
+      "Fp2",
+      "T7",
+      "T8",
+      "TP10"
+    ],
+    "bads_in_group": [
+      "C5",
+      "FC5",
+      "T7",
+      "T8",
+      "TP10"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "AF4",
+        "C5",
+        "F5",
+        "FC5",
+        "FT10",
+        "FT9",
+        "Fp2",
+        "T7",
+        "T8",
+        "TP10"
+      ],
+      "ransac": [
+        "AF4",
+        "C5",
+        "F3",
+        "F4",
+        "F5",
+        "FT10",
+        "FT9",
+        "T7",
+        "T8",
+        "TP10",
+        "TP9"
+      ],
+      "lof": [
+        "Fp2",
+        "TP10"
+      ],
+      "metrics": [
+        "TP10"
+      ]
+    },
+    "reasons": {
+      "AF4": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "C5": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "F3": [
+        "ransac"
+      ],
+      "F4": [
+        "ransac"
+      ],
+      "F5": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FC5": [
+        "pyprep:correlation"
+      ],
+      "FT10": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FT9": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "Fp2": [
+        "lof",
+        "pyprep:psd"
+      ],
+      "T7": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "T8": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "TP10": [
+        "amplitude",
+        "isolated",
+        "lof",
+        "pyprep:correlation",
+        "pyprep:psd",
+        "ransac"
+      ],
+      "TP9": [
+        "ransac"
+      ]
+    },
+    "votes": {
+      "TP10": 4,
+      "AF4": 2,
+      "C5": 2,
+      "F5": 2,
+      "FT10": 2,
+      "FT9": 2,
+      "Fp2": 2,
+      "T7": 2,
+      "T8": 2,
+      "F3": 1,
+      "F4": 1,
+      "FC5": 1,
+      "TP9": 1
+    },
+    "advisory_only": [
+      "F3",
+      "F4",
+      "TP9"
+    ],
+    "per_recording": {
+      "S08_MI1.xdf": {
+        "pyprep": {
+          "AF4": [
+            "pyprep:correlation"
+          ],
+          "C5": [
+            "pyprep:correlation"
+          ],
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "C5": [
+            "ransac"
+          ],
+          "F3": [
+            "ransac"
+          ],
+          "F5": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp2": [
+            "lof"
+          ],
+          "TP10": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "TP10": [
+            "isolated"
+          ]
+        }
+      },
+      "S08_MI2.xdf": {
+        "pyprep": {
+          "C5": [
+            "pyprep:correlation"
+          ],
+          "F5": [
+            "pyprep:correlation"
+          ],
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "C5": [
+            "ransac"
+          ],
+          "F3": [
+            "ransac"
+          ],
+          "F5": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp2": [
+            "lof"
+          ],
+          "TP10": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "TP10": [
+            "amplitude",
+            "isolated"
+          ]
+        }
+      },
+      "S08_MI4.xdf": {
+        "pyprep": {
+          "C5": [
+            "pyprep:correlation"
+          ],
+          "F5": [
+            "pyprep:correlation"
+          ],
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ]
+        },
+        "ransac": {
+          "AF4": [
+            "ransac"
+          ],
+          "C5": [
+            "ransac"
+          ],
+          "F3": [
+            "ransac"
+          ],
+          "F4": [
+            "ransac"
+          ],
+          "F5": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "TP10": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "TP10": [
+            "isolated"
+          ]
+        }
+      },
+      "S08_MI5.xdf": {
+        "pyprep": {
+          "C5": [
+            "pyprep:correlation"
+          ],
+          "F5": [
+            "pyprep:correlation"
+          ],
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ]
+        },
+        "ransac": {
+          "C5": [
+            "ransac"
+          ],
+          "F3": [
+            "ransac"
+          ],
+          "F5": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp2": [
+            "lof"
+          ],
+          "TP10": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "TP10": [
+            "amplitude",
+            "isolated"
+          ]
+        }
+      }
+    },
+    "n_recordings": 4,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.156,
+    "suspect_detector": false,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [
+      "T7",
+      "TP10"
+    ],
+    "detected": "2026-09-18",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S09": {
+    "bads": [
+      "AF7",
+      "FC1",
+      "FT10",
+      "FT8",
+      "FT9",
+      "P7",
+      "P8",
+      "T7",
+      "T8",
+      "TP10",
+      "TP7",
+      "TP8",
+      "TP9"
+    ],
+    "bads_in_group": [
+      "FC1",
+      "P7",
+      "P8",
+      "T7",
+      "T8",
+      "TP10",
+      "TP7",
+      "TP8",
+      "TP9"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "AF7",
+        "FC1",
+        "FT10",
+        "FT8",
+        "FT9",
+        "P7",
+        "P8",
+        "T7",
+        "T8",
+        "TP10",
+        "TP7",
+        "TP8",
+        "TP9"
+      ],
+      "ransac": [
+        "FT10",
+        "FT9",
+        "T7",
+        "T8",
+        "TP10",
+        "TP9"
+      ],
+      "lof": [
+        "FC1",
+        "P7",
+        "TP10"
+      ],
+      "metrics": [
+        "FC1",
+        "TP9"
+      ]
+    },
+    "reasons": {
+      "AF7": [
+        "pyprep:correlation"
+      ],
+      "FC1": [
+        "amplitude",
+        "isolated",
+        "lof",
+        "pyprep:correlation",
+        "pyprep:psd"
+      ],
+      "FT10": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FT8": [
+        "pyprep:correlation"
+      ],
+      "FT9": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "P7": [
+        "lof",
+        "pyprep:psd"
+      ],
+      "P8": [
+        "pyprep:psd"
+      ],
+      "T7": [
+        "pyprep:hf_noise",
+        "ransac"
+      ],
+      "T8": [
+        "pyprep:SNR",
+        "pyprep:correlation",
+        "pyprep:hf_noise",
+        "pyprep:psd",
+        "ransac"
+      ],
+      "TP10": [
+        "lof",
+        "pyprep:correlation",
+        "pyprep:psd",
+        "ransac"
+      ],
+      "TP7": [
+        "pyprep:psd"
+      ],
+      "TP8": [
+        "pyprep:psd"
+      ],
+      "TP9": [
+        "isolated",
+        "pyprep:correlation",
+        "ransac"
+      ]
+    },
+    "votes": {
+      "FC1": 3,
+      "TP10": 3,
+      "TP9": 3,
+      "FT10": 2,
+      "FT9": 2,
+      "P7": 2,
+      "T7": 2,
+      "T8": 2,
+      "AF7": 1,
+      "FT8": 1,
+      "P8": 1,
+      "TP7": 1,
+      "TP8": 1
+    },
+    "advisory_only": [],
+    "per_recording": {
+      "S09_MI1.xdf": {
+        "pyprep": {
+          "AF7": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "P7": [
+            "pyprep:psd"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {},
+        "metrics": {}
+      },
+      "S09_MI2.xdf": {
+        "pyprep": {
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "P7": [
+            "pyprep:psd"
+          ],
+          "P8": [
+            "pyprep:psd"
+          ],
+          "T8": [
+            "pyprep:SNR",
+            "pyprep:correlation",
+            "pyprep:hf_noise",
+            "pyprep:psd"
+          ],
+          "TP10": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "TP7": [
+            "pyprep:psd"
+          ],
+          "TP8": [
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {},
+        "metrics": {
+          "TP9": [
+            "isolated"
+          ]
+        }
+      },
+      "S09_MI3.xdf": {
+        "pyprep": {
+          "FC1": [
+            "pyprep:psd"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "P7": [
+            "pyprep:psd"
+          ],
+          "T7": [
+            "pyprep:hf_noise"
+          ],
+          "T8": [
+            "pyprep:hf_noise"
+          ],
+          "TP10": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "TP8": [
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "FC1": [
+            "lof"
+          ],
+          "TP10": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "FC1": [
+            "amplitude",
+            "isolated"
+          ]
+        }
+      },
+      "S09_MI4.xdf": {
+        "pyprep": {
+          "FC1": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "P7": [
+            "pyprep:psd"
+          ],
+          "T7": [
+            "pyprep:hf_noise"
+          ],
+          "TP10": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "TP7": [
+            "pyprep:psd"
+          ],
+          "TP8": [
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "FC1": [
+            "lof"
+          ],
+          "P7": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "FC1": [
+            "amplitude"
+          ],
+          "TP9": [
+            "isolated"
+          ]
+        }
+      }
+    },
+    "n_recordings": 4,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.203,
+    "suspect_detector": true,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [],
+    "detected": "2026-09-18",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S10": {
+    "bads": [
+      "AF7",
+      "C5",
+      "F5",
+      "F8",
+      "FC5",
+      "FC6",
+      "FT10",
+      "FT7",
+      "FT8",
+      "FT9",
+      "Fp1",
+      "Fp2",
+      "T7",
+      "T8",
+      "TP10",
+      "TP7",
+      "TP9"
+    ],
+    "bads_in_group": [
+      "C5",
+      "FC5",
+      "FC6",
+      "T7",
+      "T8",
+      "TP10",
+      "TP7",
+      "TP9"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "AF7",
+        "C5",
+        "F5",
+        "F8",
+        "FC5",
+        "FC6",
+        "FT10",
+        "FT7",
+        "FT8",
+        "FT9",
+        "Fp1",
+        "Fp2",
+        "T7",
+        "T8",
+        "TP10",
+        "TP7",
+        "TP9"
+      ],
+      "ransac": [
+        "FC5",
+        "FC6",
+        "FT10",
+        "FT9",
+        "T7",
+        "T8",
+        "TP10",
+        "TP7",
+        "TP9"
+      ],
+      "lof": [
+        "AF7",
+        "Fp1",
+        "Fp2"
+      ],
+      "metrics": [
+        "Fp1",
+        "Fp2"
+      ]
+    },
+    "reasons": {
+      "AF7": [
+        "lof",
+        "pyprep:correlation"
+      ],
+      "C5": [
+        "pyprep:correlation"
+      ],
+      "F5": [
+        "pyprep:correlation"
+      ],
+      "F8": [
+        "pyprep:correlation"
+      ],
+      "FC5": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FC6": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FT10": [
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "FT7": [
+        "pyprep:correlation"
+      ],
+      "FT8": [
+        "pyprep:correlation"
+      ],
+      "FT9": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "Fp1": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "Fp2": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "T7": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "T8": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "TP10": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "TP7": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "TP9": [
+        "pyprep:correlation",
+        "ransac"
+      ]
+    },
+    "votes": {
+      "Fp1": 3,
+      "Fp2": 3,
+      "AF7": 2,
+      "FC5": 2,
+      "FC6": 2,
+      "FT10": 2,
+      "FT9": 2,
+      "T7": 2,
+      "T8": 2,
+      "TP10": 2,
+      "TP7": 2,
+      "TP9": 2,
+      "C5": 1,
+      "F5": 1,
+      "F8": 1,
+      "FT7": 1,
+      "FT8": 1
+    },
+    "advisory_only": [],
+    "per_recording": {
+      "S10_MI1.xdf": {
+        "pyprep": {
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "FC6": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "FT7": [
+            "pyprep:correlation"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ],
+          "TP7": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FC6": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP7": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {}
+      },
+      "S10_MI2.xdf": {
+        "pyprep": {
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ],
+          "TP7": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP7": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "Fp1": [
+            "amplitude"
+          ]
+        }
+      },
+      "S10_MI3.xdf": {
+        "pyprep": {
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "FC6": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FC6": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP7": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      },
+      "S10_MI4.xdf": {
+        "pyprep": {
+          "AF7": [
+            "pyprep:correlation"
+          ],
+          "C5": [
+            "pyprep:correlation"
+          ],
+          "F5": [
+            "pyprep:correlation"
+          ],
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "FC6": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP7": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FC5": [
+            "ransac"
+          ],
+          "FC6": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP7": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF7": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      },
+      "S10_MI5.xdf": {
+        "pyprep": {
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ],
+          "TP7": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP7": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {}
+      }
+    },
+    "n_recordings": 5,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.266,
+    "suspect_detector": true,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [
+      "FT10",
+      "Iz",
+      "O1",
+      "O2",
+      "Oz",
+      "T7",
+      "T8",
+      "TP10",
+      "TP9"
+    ],
+    "detected": "2026-09-18",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S11": {
+    "bads": [
+      "CP2",
+      "FT10",
+      "FT8",
+      "TP10"
+    ],
+    "bads_in_group": [
+      "CP2",
+      "TP10"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "CP2",
+        "FT10",
+        "FT8",
+        "TP10"
+      ],
+      "ransac": [
+        "CP2",
+        "FT10",
+        "FT9"
+      ],
+      "lof": [],
+      "metrics": []
+    },
+    "reasons": {
+      "CP2": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FT10": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FT8": [
+        "pyprep:hf_noise"
+      ],
+      "FT9": [
+        "ransac"
+      ],
+      "TP10": [
+        "pyprep:correlation"
+      ]
+    },
+    "votes": {
+      "CP2": 2,
+      "FT10": 2,
+      "FT8": 1,
+      "FT9": 1,
+      "TP10": 1
+    },
+    "advisory_only": [
+      "FT9"
+    ],
+    "per_recording": {
+      "S11_MI1.xdf": {
+        "pyprep": {
+          "CP2": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "CP2": [
+            "ransac"
+          ]
+        },
+        "lof": {},
+        "metrics": {}
+      },
+      "S11_MI2.xdf": {
+        "pyprep": {
+          "CP2": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "CP2": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ]
+        },
+        "lof": {},
+        "metrics": {}
+      },
+      "S11_MI3.xdf": {
+        "pyprep": {
+          "CP2": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT8": [
+            "pyprep:hf_noise"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "CP2": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ]
+        },
+        "lof": {},
+        "metrics": {}
+      }
+    },
+    "n_recordings": 3,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.062,
+    "suspect_detector": false,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [],
+    "detected": "2026-09-18",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S12": {
+    "bads": [
+      "FT10",
+      "Fp1",
+      "Fp2",
+      "PO7",
+      "TP9"
+    ],
+    "bads_in_group": [
+      "TP9"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "FT10",
+        "Fp1",
+        "Fp2",
+        "PO7",
+        "TP9"
+      ],
+      "ransac": [],
+      "lof": [
+        "AF8",
+        "Fp2"
+      ],
+      "metrics": [
+        "Fp2"
+      ]
+    },
+    "reasons": {
+      "AF8": [
+        "lof"
+      ],
+      "FT10": [
+        "pyprep:ransac"
+      ],
+      "Fp1": [
+        "pyprep:psd"
+      ],
+      "Fp2": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "PO7": [
+        "pyprep:psd"
+      ],
+      "TP9": [
+        "pyprep:correlation",
+        "pyprep:psd"
+      ]
+    },
+    "votes": {
+      "Fp2": 3,
+      "AF8": 1,
+      "FT10": 1,
+      "Fp1": 1,
+      "PO7": 1,
+      "TP9": 1
+    },
+    "advisory_only": [
+      "AF8"
+    ],
+    "per_recording": {
+      "S12_MI1.xdf": {
+        "pyprep": {
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ]
+        },
+        "ransac": {},
+        "lof": {
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {}
+      },
+      "S12_MI2.xdf": {
+        "pyprep": {
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "PO7": [
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:psd"
+          ]
+        },
+        "ransac": {},
+        "lof": {
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {}
+      },
+      "S12_MI3.xdf": {
+        "pyprep": {
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {},
+        "lof": {
+          "AF8": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      }
+    },
+    "n_recordings": 3,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.078,
+    "suspect_detector": false,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [],
+    "detected": "2026-09-18",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S13": {
+    "bads": [
+      "C5",
+      "C6",
+      "FC5",
+      "FC6",
+      "FT10",
+      "FT8",
+      "FT9",
+      "Fp1",
+      "Iz",
+      "T7",
+      "T8",
+      "TP8",
+      "TP9"
+    ],
+    "bads_in_group": [
+      "C5",
+      "C6",
+      "FC5",
+      "FC6",
+      "T7",
+      "T8",
+      "TP8",
+      "TP9"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "C5",
+        "C6",
+        "FC5",
+        "FC6",
+        "FT10",
+        "FT8",
+        "FT9",
+        "Fp1",
+        "Iz",
+        "T7",
+        "T8",
+        "TP8",
+        "TP9"
+      ],
+      "ransac": [
+        "C5",
+        "C6",
+        "FC5",
+        "FT10",
+        "FT9",
+        "Iz",
+        "T7",
+        "T8",
+        "TP7",
+        "TP8"
+      ],
+      "lof": [
+        "Fp1",
+        "T7",
+        "T8"
+      ],
+      "metrics": [
+        "Fp1",
+        "T7"
+      ]
+    },
+    "reasons": {
+      "C5": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "C6": [
+        "pyprep:correlation",
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "FC5": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FC6": [
+        "pyprep:correlation"
+      ],
+      "FT10": [
+        "pyprep:correlation",
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "FT8": [
+        "pyprep:correlation"
+      ],
+      "FT9": [
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "Fp1": [
+        "amplitude",
+        "lof",
+        "pyprep:deviation"
+      ],
+      "Iz": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "T7": [
+        "isolated",
+        "lof",
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "T8": [
+        "lof",
+        "pyprep:correlation",
+        "pyprep:deviation",
+        "pyprep:psd",
+        "ransac"
+      ],
+      "TP7": [
+        "ransac"
+      ],
+      "TP8": [
+        "pyprep:correlation",
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "TP9": [
+        "pyprep:correlation"
+      ]
+    },
+    "votes": {
+      "T7": 4,
+      "Fp1": 3,
+      "T8": 3,
+      "C5": 2,
+      "C6": 2,
+      "FC5": 2,
+      "FT10": 2,
+      "FT9": 2,
+      "Iz": 2,
+      "TP8": 2,
+      "FC6": 1,
+      "FT8": 1,
+      "TP7": 1,
+      "TP9": 1
+    },
+    "advisory_only": [
+      "TP7"
+    ],
+    "per_recording": {
+      "S13_MI1.xdf": {
+        "pyprep": {
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "Iz": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "C5": [
+            "ransac"
+          ],
+          "C6": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "Iz": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ],
+          "T7": [
+            "lof"
+          ],
+          "T8": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "T7": [
+            "isolated"
+          ]
+        }
+      },
+      "S13_MI2-2.xdf": {
+        "pyprep": {
+          "C5": [
+            "pyprep:correlation"
+          ],
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:ransac"
+          ],
+          "Iz": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "TP8": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "C5": [
+            "ransac"
+          ],
+          "FC5": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP8": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ],
+          "T8": [
+            "lof"
+          ]
+        },
+        "metrics": {}
+      },
+      "S13_MI2.xdf": {
+        "pyprep": {
+          "C6": [
+            "pyprep:correlation"
+          ],
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "FC6": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:ransac"
+          ],
+          "Fp1": [
+            "pyprep:deviation"
+          ],
+          "Iz": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP8": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FC5": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "Iz": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP8": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ]
+        },
+        "metrics": {}
+      },
+      "S13_MI3-2.xdf": {
+        "pyprep": {
+          "C5": [
+            "pyprep:correlation"
+          ],
+          "C6": [
+            "pyprep:correlation"
+          ],
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "FT9": [
+            "pyprep:ransac"
+          ],
+          "Fp1": [
+            "pyprep:deviation"
+          ],
+          "Iz": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "C5": [
+            "ransac"
+          ],
+          "C6": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "Iz": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ],
+          "T8": [
+            "lof"
+          ]
+        },
+        "metrics": {}
+      },
+      "S13_MI3-3.xdf": {
+        "pyprep": {
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "Iz": [
+            "pyprep:correlation"
+          ],
+          "TP8": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "Iz": [
+            "ransac"
+          ],
+          "TP7": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "Fp1": [
+            "amplitude"
+          ]
+        }
+      },
+      "S13_MI3.xdf": {
+        "pyprep": {
+          "C5": [
+            "pyprep:correlation"
+          ],
+          "C6": [
+            "pyprep:ransac"
+          ],
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "Iz": [
+            "pyprep:correlation"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:deviation",
+            "pyprep:psd"
+          ],
+          "TP8": [
+            "pyprep:ransac"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "C5": [
+            "ransac"
+          ],
+          "C6": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "Iz": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "T8": [
+            "lof"
+          ]
+        },
+        "metrics": {}
+      }
+    },
+    "n_recordings": 6,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.203,
+    "suspect_detector": true,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [],
+    "detected": "2026-09-17",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S14": {
+    "bads": [
+      "AF3",
+      "AF4",
+      "AF8",
+      "F6",
+      "F8",
+      "FC6",
+      "FT10",
+      "FT8",
+      "FT9",
+      "Fp1",
+      "Fp2",
+      "T8",
+      "TP9"
+    ],
+    "bads_in_group": [
+      "FC6",
+      "T8",
+      "TP9"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "AF3",
+        "AF4",
+        "AF8",
+        "F6",
+        "F8",
+        "FC6",
+        "FT10",
+        "FT8",
+        "FT9",
+        "Fp1",
+        "Fp2",
+        "T8",
+        "TP9"
+      ],
+      "ransac": [
+        "AF3",
+        "AF4",
+        "F3",
+        "F6",
+        "FC6",
+        "FT10",
+        "FT7",
+        "FT9",
+        "T8"
+      ],
+      "lof": [],
+      "metrics": []
+    },
+    "reasons": {
+      "AF3": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "AF4": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "AF8": [
+        "pyprep:deviation",
+        "pyprep:psd"
+      ],
+      "F3": [
+        "ransac"
+      ],
+      "F6": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "F8": [
+        "pyprep:correlation"
+      ],
+      "FC6": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FT10": [
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "FT7": [
+        "ransac"
+      ],
+      "FT8": [
+        "pyprep:correlation"
+      ],
+      "FT9": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "Fp1": [
+        "pyprep:correlation",
+        "pyprep:psd"
+      ],
+      "Fp2": [
+        "pyprep:psd"
+      ],
+      "T8": [
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "TP9": [
+        "pyprep:correlation"
+      ]
+    },
+    "votes": {
+      "AF3": 2,
+      "AF4": 2,
+      "F6": 2,
+      "FC6": 2,
+      "FT10": 2,
+      "FT9": 2,
+      "T8": 2,
+      "AF8": 1,
+      "F3": 1,
+      "F8": 1,
+      "FT7": 1,
+      "FT8": 1,
+      "Fp1": 1,
+      "Fp2": 1,
+      "TP9": 1
+    },
+    "advisory_only": [
+      "F3",
+      "FT7"
+    ],
+    "per_recording": {
+      "S14_MI1-2.xdf": {
+        "pyprep": {
+          "AF3": [
+            "pyprep:correlation"
+          ],
+          "AF4": [
+            "pyprep:correlation"
+          ],
+          "AF8": [
+            "pyprep:deviation",
+            "pyprep:psd"
+          ],
+          "F6": [
+            "pyprep:correlation"
+          ],
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FC6": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "T8": [
+            "pyprep:ransac"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF3": [
+            "ransac"
+          ],
+          "AF4": [
+            "ransac"
+          ],
+          "F3": [
+            "ransac"
+          ],
+          "F6": [
+            "ransac"
+          ],
+          "FC6": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ]
+        },
+        "lof": {},
+        "metrics": {}
+      },
+      "S14_MI1.xdf": {
+        "pyprep": {
+          "AF3": [
+            "pyprep:correlation"
+          ],
+          "AF4": [
+            "pyprep:correlation"
+          ],
+          "F6": [
+            "pyprep:correlation"
+          ],
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FC6": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "T8": [
+            "pyprep:ransac"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF3": [
+            "ransac"
+          ],
+          "AF4": [
+            "ransac"
+          ],
+          "F6": [
+            "ransac"
+          ],
+          "FC6": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ]
+        },
+        "lof": {},
+        "metrics": {}
+      },
+      "S14_MI2.xdf": {
+        "pyprep": {
+          "AF3": [
+            "pyprep:correlation"
+          ],
+          "AF4": [
+            "pyprep:correlation"
+          ],
+          "F6": [
+            "pyprep:correlation"
+          ],
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FC6": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "T8": [
+            "pyprep:ransac"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF3": [
+            "ransac"
+          ],
+          "AF4": [
+            "ransac"
+          ],
+          "F6": [
+            "ransac"
+          ],
+          "FC6": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT7": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ]
+        },
+        "lof": {},
+        "metrics": {}
+      },
+      "S14_MI3.xdf": {
+        "pyprep": {
+          "AF3": [
+            "pyprep:correlation"
+          ],
+          "FC6": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:ransac"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF3": [
+            "ransac"
+          ],
+          "FC6": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ]
+        },
+        "lof": {},
+        "metrics": {}
+      }
+    },
+    "n_recordings": 4,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.203,
+    "suspect_detector": true,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [],
+    "detected": "2026-09-18",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S15": {
+    "bads": [
+      "FT9",
+      "Iz",
+      "TP9"
+    ],
+    "bads_in_group": [
+      "TP9"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "FT9",
+        "Iz",
+        "TP9"
+      ],
+      "ransac": [
+        "FT9"
+      ],
+      "lof": [
+        "FC2",
+        "FT9",
+        "Fp1",
+        "Fp2"
+      ],
+      "metrics": [
+        "FC2",
+        "FT9"
+      ]
+    },
+    "reasons": {
+      "FC2": [
+        "isolated",
+        "lof"
+      ],
+      "FT9": [
+        "isolated",
+        "lof",
+        "pyprep:SNR",
+        "pyprep:correlation",
+        "pyprep:hf_noise",
+        "pyprep:psd",
+        "ransac"
+      ],
+      "Fp1": [
+        "lof"
+      ],
+      "Fp2": [
+        "lof"
+      ],
+      "Iz": [
+        "pyprep:hf_noise",
+        "pyprep:psd"
+      ],
+      "TP9": [
+        "pyprep:correlation"
+      ]
+    },
+    "votes": {
+      "FT9": 4,
+      "FC2": 2,
+      "Fp1": 1,
+      "Fp2": 1,
+      "Iz": 1,
+      "TP9": 1
+    },
+    "advisory_only": [
+      "FC2",
+      "Fp1",
+      "Fp2"
+    ],
+    "per_recording": {
+      "S15_MI1.xdf": {
+        "pyprep": {
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {},
+        "lof": {
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {}
+      },
+      "S15_MI2.xdf": {
+        "pyprep": {
+          "FT9": [
+            "pyprep:SNR",
+            "pyprep:correlation",
+            "pyprep:hf_noise"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FT9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {}
+      },
+      "S15_MI3.xdf": {
+        "pyprep": {
+          "FT9": [
+            "pyprep:SNR",
+            "pyprep:correlation",
+            "pyprep:hf_noise",
+            "pyprep:psd"
+          ],
+          "Iz": [
+            "pyprep:hf_noise",
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FT9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "FC2": [
+            "lof"
+          ],
+          "FT9": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "FC2": [
+            "isolated"
+          ],
+          "FT9": [
+            "isolated"
+          ]
+        }
+      },
+      "S15_MI4.xdf": {
+        "pyprep": {
+          "FT9": [
+            "pyprep:SNR",
+            "pyprep:correlation",
+            "pyprep:hf_noise"
+          ],
+          "Iz": [
+            "pyprep:hf_noise",
+            "pyprep:psd"
+          ]
+        },
+        "ransac": {
+          "FT9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {}
+      }
+    },
+    "n_recordings": 4,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.047,
+    "suspect_detector": false,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [],
+    "detected": "2026-09-18",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S16": {
+    "bads": [
+      "AF7",
+      "AF8",
+      "CP4",
+      "F5",
+      "Fp1",
+      "Fp2",
+      "Iz",
+      "P1",
+      "T8",
+      "TP10",
+      "TP7",
+      "TP9"
+    ],
+    "bads_in_group": [
+      "CP4",
+      "P1",
+      "T8",
+      "TP10",
+      "TP7",
+      "TP9"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "AF7",
+        "AF8",
+        "CP4",
+        "F5",
+        "Fp1",
+        "Fp2",
+        "Iz",
+        "P1",
+        "T8",
+        "TP10",
+        "TP7",
+        "TP9"
+      ],
+      "ransac": [
+        "AF4",
+        "CP4",
+        "F5",
+        "F6",
+        "Iz",
+        "P1",
+        "T8",
+        "TP7",
+        "TP9"
+      ],
+      "lof": [
+        "AF4",
+        "AF7",
+        "AF8",
+        "Fp1",
+        "Fp2",
+        "T8"
+      ],
+      "metrics": [
+        "AF7",
+        "AF8",
+        "Fp1",
+        "Fp2",
+        "T8"
+      ]
+    },
+    "reasons": {
+      "AF4": [
+        "lof",
+        "ransac"
+      ],
+      "AF7": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "AF8": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "CP4": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "F5": [
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "F6": [
+        "ransac"
+      ],
+      "Fp1": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "Fp2": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "Iz": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "P1": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "T8": [
+        "isolated",
+        "lof",
+        "pyprep:correlation",
+        "pyprep:psd",
+        "ransac"
+      ],
+      "TP10": [
+        "pyprep:correlation"
+      ],
+      "TP7": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "TP9": [
+        "pyprep:correlation",
+        "ransac"
+      ]
+    },
+    "votes": {
+      "T8": 4,
+      "AF7": 3,
+      "AF8": 3,
+      "Fp1": 3,
+      "Fp2": 3,
+      "AF4": 2,
+      "CP4": 2,
+      "F5": 2,
+      "Iz": 2,
+      "P1": 2,
+      "TP7": 2,
+      "TP9": 2,
+      "F6": 1,
+      "TP10": 1
+    },
+    "advisory_only": [
+      "AF4",
+      "F6"
+    ],
+    "per_recording": {
+      "S16_MI1.xdf": {
+        "pyprep": {
+          "AF7": [
+            "pyprep:psd"
+          ],
+          "AF8": [
+            "pyprep:psd"
+          ],
+          "F5": [
+            "pyprep:ransac"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "Iz": [
+            "pyprep:correlation"
+          ],
+          "P1": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP7": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF4": [
+            "ransac"
+          ],
+          "F5": [
+            "ransac"
+          ],
+          "F6": [
+            "ransac"
+          ],
+          "Iz": [
+            "ransac"
+          ],
+          "P1": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP7": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF4": [
+            "lof"
+          ],
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "AF7": [
+            "amplitude"
+          ],
+          "AF8": [
+            "amplitude"
+          ],
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      },
+      "S16_MI2.xdf": {
+        "pyprep": {
+          "AF7": [
+            "pyprep:psd"
+          ],
+          "AF8": [
+            "pyprep:psd"
+          ],
+          "CP4": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "Iz": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ],
+          "TP7": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF4": [
+            "ransac"
+          ],
+          "CP4": [
+            "ransac"
+          ],
+          "F5": [
+            "ransac"
+          ],
+          "F6": [
+            "ransac"
+          ],
+          "Iz": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP7": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "AF7": [
+            "amplitude"
+          ],
+          "AF8": [
+            "amplitude"
+          ],
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      },
+      "S16_MI3.xdf": {
+        "pyprep": {
+          "AF7": [
+            "pyprep:psd"
+          ],
+          "AF8": [
+            "pyprep:psd"
+          ],
+          "CP4": [
+            "pyprep:correlation"
+          ],
+          "F5": [
+            "pyprep:ransac"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "Iz": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "TP7": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF4": [
+            "ransac"
+          ],
+          "F5": [
+            "ransac"
+          ],
+          "F6": [
+            "ransac"
+          ],
+          "Iz": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP7": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ],
+          "T8": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "AF7": [
+            "amplitude"
+          ],
+          "AF8": [
+            "amplitude"
+          ],
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ],
+          "T8": [
+            "isolated"
+          ]
+        }
+      }
+    },
+    "n_recordings": 3,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.188,
+    "suspect_detector": false,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [],
+    "detected": "2026-09-18",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S17": {
+    "bads": [
+      "AF3",
+      "AF4",
+      "AF7",
+      "F5",
+      "F7",
+      "F8",
+      "FT10",
+      "FT7",
+      "FT9",
+      "Fp1",
+      "Fp2",
+      "TP10",
+      "TP9"
+    ],
+    "bads_in_group": [
+      "TP10",
+      "TP9"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "AF3",
+        "AF4",
+        "AF7",
+        "F5",
+        "F7",
+        "F8",
+        "FT10",
+        "FT7",
+        "FT9",
+        "Fp1",
+        "Fp2",
+        "TP10",
+        "TP9"
+      ],
+      "ransac": [
+        "AF3",
+        "AF4",
+        "F3",
+        "F5",
+        "F6",
+        "F8",
+        "FT10",
+        "FT7",
+        "FT9",
+        "TP10",
+        "TP9"
+      ],
+      "lof": [
+        "AF3",
+        "AF4",
+        "AF7",
+        "AF8",
+        "AFz",
+        "FT10",
+        "FT9",
+        "Fp1",
+        "Fp2",
+        "Fz"
+      ],
+      "metrics": [
+        "AF7",
+        "AF8",
+        "AFz",
+        "Fp1",
+        "Fp2",
+        "Fz"
+      ]
+    },
+    "reasons": {
+      "AF3": [
+        "lof",
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "AF4": [
+        "lof",
+        "pyprep:correlation",
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "AF7": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "AF8": [
+        "amplitude",
+        "lof"
+      ],
+      "AFz": [
+        "isolated",
+        "lof"
+      ],
+      "F3": [
+        "ransac"
+      ],
+      "F5": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "F6": [
+        "ransac"
+      ],
+      "F7": [
+        "pyprep:correlation"
+      ],
+      "F8": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FT10": [
+        "lof",
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "FT7": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FT9": [
+        "lof",
+        "pyprep:correlation",
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "Fp1": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "Fp2": [
+        "amplitude",
+        "lof",
+        "pyprep:deviation",
+        "pyprep:psd"
+      ],
+      "Fz": [
+        "isolated",
+        "lof"
+      ],
+      "TP10": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "TP9": [
+        "pyprep:correlation",
+        "ransac"
+      ]
+    },
+    "votes": {
+      "AF3": 3,
+      "AF4": 3,
+      "AF7": 3,
+      "FT10": 3,
+      "FT9": 3,
+      "Fp1": 3,
+      "Fp2": 3,
+      "AF8": 2,
+      "AFz": 2,
+      "F5": 2,
+      "F8": 2,
+      "FT7": 2,
+      "Fz": 2,
+      "TP10": 2,
+      "TP9": 2,
+      "F3": 1,
+      "F6": 1,
+      "F7": 1
+    },
+    "advisory_only": [
+      "AF8",
+      "AFz",
+      "F3",
+      "F6",
+      "Fz"
+    ],
+    "per_recording": {
+      "S17_MI1.xdf": {
+        "pyprep": {
+          "AF4": [
+            "pyprep:ransac"
+          ],
+          "AF7": [
+            "pyprep:psd"
+          ],
+          "F5": [
+            "pyprep:correlation"
+          ],
+          "F7": [
+            "pyprep:correlation"
+          ],
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "FT7": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:ransac"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:deviation",
+            "pyprep:psd"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF3": [
+            "ransac"
+          ],
+          "F3": [
+            "ransac"
+          ],
+          "F5": [
+            "ransac"
+          ],
+          "F6": [
+            "ransac"
+          ],
+          "F8": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT7": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF3": [
+            "lof"
+          ],
+          "AF4": [
+            "lof"
+          ],
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "FT9": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      },
+      "S17_MI2.xdf": {
+        "pyprep": {
+          "AF3": [
+            "pyprep:correlation"
+          ],
+          "AF7": [
+            "pyprep:psd"
+          ],
+          "F5": [
+            "pyprep:correlation"
+          ],
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FT7": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:deviation",
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF3": [
+            "ransac"
+          ],
+          "AF4": [
+            "ransac"
+          ],
+          "F3": [
+            "ransac"
+          ],
+          "F5": [
+            "ransac"
+          ],
+          "F6": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT7": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF3": [
+            "lof"
+          ],
+          "AF4": [
+            "lof"
+          ],
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "AFz": [
+            "lof"
+          ],
+          "FT10": [
+            "lof"
+          ],
+          "FT9": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ],
+          "Fz": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "AF7": [
+            "amplitude"
+          ],
+          "AF8": [
+            "amplitude"
+          ],
+          "AFz": [
+            "isolated"
+          ],
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ],
+          "Fz": [
+            "isolated"
+          ]
+        }
+      },
+      "S17_MI3.xdf": {
+        "pyprep": {
+          "AF7": [
+            "pyprep:psd"
+          ],
+          "F5": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FT9": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF4": [
+            "lof"
+          ],
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "FT10": [
+            "lof"
+          ],
+          "FT9": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "AF7": [
+            "amplitude"
+          ],
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      },
+      "S17_MI3_5.xdf": {
+        "pyprep": {
+          "AF4": [
+            "pyprep:correlation"
+          ],
+          "AF7": [
+            "pyprep:psd"
+          ],
+          "F5": [
+            "pyprep:correlation"
+          ],
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FT7": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "TP10": [
+            "pyprep:correlation"
+          ],
+          "TP9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF3": [
+            "ransac"
+          ],
+          "AF4": [
+            "ransac"
+          ],
+          "F5": [
+            "ransac"
+          ],
+          "F6": [
+            "ransac"
+          ],
+          "FT7": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {}
+      }
+    },
+    "n_recordings": 4,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.203,
+    "suspect_detector": true,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [],
+    "detected": "2026-09-18",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S18": {
+    "bads": [
+      "FT9",
+      "TP10"
+    ],
+    "bads_in_group": [
+      "TP10"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "FT9",
+        "TP10"
+      ],
+      "ransac": [
+        "AF3",
+        "FT9",
+        "T7",
+        "T8"
+      ],
+      "lof": [],
+      "metrics": []
+    },
+    "reasons": {
+      "AF3": [
+        "ransac"
+      ],
+      "FT9": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "T7": [
+        "ransac"
+      ],
+      "T8": [
+        "ransac"
+      ],
+      "TP10": [
+        "pyprep:psd"
+      ]
+    },
+    "votes": {
+      "FT9": 2,
+      "AF3": 1,
+      "T7": 1,
+      "T8": 1,
+      "TP10": 1
+    },
+    "advisory_only": [
+      "AF3",
+      "T7",
+      "T8"
+    ],
+    "per_recording": {
+      "S18_MI1.xdf": {
+        "pyprep": {
+          "TP10": [
+            "pyprep:psd"
+          ]
+        },
+        "ransac": {
+          "T8": [
+            "ransac"
+          ]
+        },
+        "lof": {},
+        "metrics": {}
+      },
+      "S18_MI2.xdf": {
+        "pyprep": {
+          "TP10": [
+            "pyprep:psd"
+          ]
+        },
+        "ransac": {
+          "FT9": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ]
+        },
+        "lof": {},
+        "metrics": {}
+      },
+      "S18_MI3.xdf": {
+        "pyprep": {
+          "FT9": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF3": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ]
+        },
+        "lof": {},
+        "metrics": {}
+      }
+    },
+    "n_recordings": 3,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.031,
+    "suspect_detector": false,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [],
+    "detected": "2026-09-18",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S19": {
+    "bads": [
+      "AF3",
+      "AF4",
+      "AF7",
+      "F6",
+      "F8",
+      "FC5",
+      "FT10",
+      "Fp1",
+      "Fp2",
+      "T8"
+    ],
+    "bads_in_group": [
+      "FC5",
+      "T8"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "AF3",
+        "AF4",
+        "AF7",
+        "F6",
+        "F8",
+        "FC5",
+        "FT10",
+        "Fp1",
+        "Fp2",
+        "T8"
+      ],
+      "ransac": [
+        "AF3",
+        "AF4",
+        "F3",
+        "F4",
+        "F6",
+        "FC5",
+        "FT10",
+        "FT9",
+        "T8"
+      ],
+      "lof": [
+        "AF7",
+        "AF8",
+        "Fp1",
+        "Fp2"
+      ],
+      "metrics": [
+        "AF7",
+        "Fp1",
+        "Fp2"
+      ]
+    },
+    "reasons": {
+      "AF3": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "AF4": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "AF7": [
+        "amplitude",
+        "lof",
+        "pyprep:correlation"
+      ],
+      "AF8": [
+        "lof"
+      ],
+      "F3": [
+        "ransac"
+      ],
+      "F4": [
+        "ransac"
+      ],
+      "F6": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "F8": [
+        "pyprep:correlation",
+        "pyprep:ransac"
+      ],
+      "FC5": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FT10": [
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "FT9": [
+        "ransac"
+      ],
+      "Fp1": [
+        "amplitude",
+        "lof",
+        "pyprep:psd"
+      ],
+      "Fp2": [
+        "amplitude",
+        "lof",
+        "pyprep:correlation",
+        "pyprep:psd"
+      ],
+      "T8": [
+        "pyprep:correlation",
+        "ransac"
+      ]
+    },
+    "votes": {
+      "AF7": 3,
+      "Fp1": 3,
+      "Fp2": 3,
+      "AF3": 2,
+      "AF4": 2,
+      "F6": 2,
+      "FC5": 2,
+      "FT10": 2,
+      "T8": 2,
+      "AF8": 1,
+      "F3": 1,
+      "F4": 1,
+      "F8": 1,
+      "FT9": 1
+    },
+    "advisory_only": [
+      "AF8",
+      "F3",
+      "F4",
+      "FT9"
+    ],
+    "per_recording": {
+      "S19_MI1.xdf": {
+        "pyprep": {
+          "AF3": [
+            "pyprep:correlation"
+          ],
+          "AF4": [
+            "pyprep:correlation"
+          ],
+          "F6": [
+            "pyprep:correlation"
+          ],
+          "F8": [
+            "pyprep:ransac"
+          ],
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF3": [
+            "ransac"
+          ],
+          "AF4": [
+            "ransac"
+          ],
+          "F3": [
+            "ransac"
+          ],
+          "F4": [
+            "ransac"
+          ],
+          "F6": [
+            "ransac"
+          ],
+          "FC5": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF7": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "Fp1": [
+            "amplitude"
+          ]
+        }
+      },
+      "S19_MI2.xdf": {
+        "pyprep": {
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:psd"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      },
+      "S19_MI3.xdf": {
+        "pyprep": {
+          "AF3": [
+            "pyprep:correlation"
+          ],
+          "AF4": [
+            "pyprep:correlation"
+          ],
+          "AF7": [
+            "pyprep:correlation"
+          ],
+          "F6": [
+            "pyprep:correlation"
+          ],
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "Fp2": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ]
+        },
+        "ransac": {
+          "AF4": [
+            "ransac"
+          ],
+          "F3": [
+            "ransac"
+          ],
+          "F4": [
+            "ransac"
+          ],
+          "F6": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ]
+        },
+        "metrics": {
+          "AF7": [
+            "amplitude"
+          ],
+          "Fp1": [
+            "amplitude"
+          ],
+          "Fp2": [
+            "amplitude"
+          ]
+        }
+      }
+    },
+    "n_recordings": 3,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.156,
+    "suspect_detector": false,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [],
+    "detected": "2026-09-18",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S20": {
+    "bads": [
+      "FT10",
+      "FT9"
+    ],
+    "bads_in_group": [],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "FT10",
+        "FT9"
+      ],
+      "ransac": [
+        "FT9",
+        "T7",
+        "TP9"
+      ],
+      "lof": [
+        "AF3",
+        "AF7",
+        "Fp1"
+      ],
+      "metrics": []
+    },
+    "reasons": {
+      "AF3": [
+        "lof"
+      ],
+      "AF7": [
+        "lof"
+      ],
+      "FT10": [
+        "pyprep:ransac"
+      ],
+      "FT9": [
+        "pyprep:ransac",
+        "ransac"
+      ],
+      "Fp1": [
+        "lof"
+      ],
+      "T7": [
+        "ransac"
+      ],
+      "TP9": [
+        "ransac"
+      ]
+    },
+    "votes": {
+      "FT9": 2,
+      "AF3": 1,
+      "AF7": 1,
+      "FT10": 1,
+      "Fp1": 1,
+      "T7": 1,
+      "TP9": 1
+    },
+    "advisory_only": [
+      "AF3",
+      "AF7",
+      "Fp1",
+      "T7",
+      "TP9"
+    ],
+    "per_recording": {
+      "S20_MI1.xdf": {
+        "pyprep": {
+          "FT10": [
+            "pyprep:ransac"
+          ],
+          "FT9": [
+            "pyprep:ransac"
+          ]
+        },
+        "ransac": {
+          "FT9": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF3": [
+            "lof"
+          ],
+          "AF7": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ]
+        },
+        "metrics": {}
+      },
+      "S20_MI2.xdf": {
+        "pyprep": {},
+        "ransac": {
+          "FT9": [
+            "ransac"
+          ]
+        },
+        "lof": {},
+        "metrics": {}
+      },
+      "S20_MI3.xdf": {
+        "pyprep": {},
+        "ransac": {},
+        "lof": {},
+        "metrics": {}
+      },
+      "S20_MI35.xdf": {
+        "pyprep": {},
+        "ransac": {
+          "T7": [
+            "ransac"
+          ]
+        },
+        "lof": {},
+        "metrics": {}
+      }
+    },
+    "n_recordings": 4,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.031,
+    "suspect_detector": false,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [],
+      "2.0": [],
+      "2.5": [],
+      "3.0": []
+    },
+    "worst_lof_score": {},
+    "manual": [
+      "F6",
+      "Iz",
+      "TP9"
+    ],
+    "detected": "2026-09-18",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  },
+  "S21": {
+    "bads": [
+      "F8",
+      "FC5",
+      "FC6",
+      "FT10",
+      "FT8",
+      "FT9",
+      "Fp1",
+      "T7",
+      "T8",
+      "TP10",
+      "TP7",
+      "TP9"
+    ],
+    "bads_in_group": [
+      "FC5",
+      "FC6",
+      "T7",
+      "T8",
+      "TP10",
+      "TP7",
+      "TP9"
+    ],
+    "deciding_method": "pyprep",
+    "by_method": {
+      "pyprep": [
+        "F8",
+        "FC5",
+        "FC6",
+        "FT10",
+        "FT8",
+        "FT9",
+        "Fp1",
+        "T7",
+        "T8",
+        "TP10",
+        "TP7",
+        "TP9"
+      ],
+      "ransac": [
+        "FC6",
+        "FT10",
+        "FT9",
+        "T7",
+        "T8",
+        "TP10",
+        "TP9"
+      ],
+      "lof": [
+        "AF7",
+        "AF8",
+        "Fp1",
+        "Fp2",
+        "TP10",
+        "TP9"
+      ]
+    },
+    "reasons": {
+      "AF7": [
+        "lof"
+      ],
+      "AF8": [
+        "lof"
+      ],
+      "F8": [
+        "pyprep:correlation",
+        "pyprep:ransac"
+      ],
+      "FC5": [
+        "pyprep:correlation"
+      ],
+      "FC6": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FT10": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "FT8": [
+        "pyprep:correlation"
+      ],
+      "FT9": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "Fp1": [
+        "lof",
+        "pyprep:psd"
+      ],
+      "Fp2": [
+        "lof"
+      ],
+      "T7": [
+        "pyprep:correlation",
+        "ransac"
+      ],
+      "T8": [
+        "pyprep:correlation",
+        "pyprep:psd",
+        "ransac"
+      ],
+      "TP10": [
+        "lof",
+        "pyprep:correlation",
+        "pyprep:deviation",
+        "pyprep:psd",
+        "ransac"
+      ],
+      "TP7": [
+        "pyprep:psd"
+      ],
+      "TP9": [
+        "lof",
+        "pyprep:correlation",
+        "pyprep:deviation",
+        "pyprep:psd",
+        "ransac"
+      ]
+    },
+    "votes": {
+      "TP10": 3,
+      "TP9": 3,
+      "FC6": 2,
+      "FT10": 2,
+      "FT9": 2,
+      "Fp1": 2,
+      "T7": 2,
+      "T8": 2,
+      "AF7": 1,
+      "AF8": 1,
+      "F8": 1,
+      "FC5": 1,
+      "FT8": 1,
+      "Fp2": 1,
+      "TP7": 1
+    },
+    "advisory_only": [
+      "AF7",
+      "AF8",
+      "Fp2"
+    ],
+    "per_recording": {
+      "S21_MI1.xdf": {
+        "pyprep": {
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FC6": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation",
+            "pyprep:deviation",
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation",
+            "pyprep:deviation"
+          ]
+        },
+        "ransac": {
+          "FC6": [
+            "ransac"
+          ],
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "TP10": [
+            "lof"
+          ],
+          "TP9": [
+            "lof"
+          ]
+        }
+      },
+      "S21_MI2.xdf": {
+        "pyprep": {
+          "F8": [
+            "pyprep:ransac"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT8": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "Fp1": [
+            "pyprep:psd"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "TP10": [
+            "pyprep:correlation",
+            "pyprep:deviation",
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation",
+            "pyprep:deviation",
+            "pyprep:psd"
+          ]
+        },
+        "ransac": {
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "AF7": [
+            "lof"
+          ],
+          "AF8": [
+            "lof"
+          ],
+          "Fp1": [
+            "lof"
+          ],
+          "Fp2": [
+            "lof"
+          ],
+          "TP10": [
+            "lof"
+          ],
+          "TP9": [
+            "lof"
+          ]
+        }
+      },
+      "S21_MI3.xdf": {
+        "pyprep": {
+          "F8": [
+            "pyprep:ransac"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation"
+          ],
+          "TP10": [
+            "pyprep:correlation",
+            "pyprep:deviation",
+            "pyprep:psd"
+          ],
+          "TP7": [
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation",
+            "pyprep:deviation",
+            "pyprep:psd"
+          ]
+        },
+        "ransac": {
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ],
+          "TP10": [
+            "lof"
+          ],
+          "TP9": [
+            "lof"
+          ]
+        }
+      },
+      "S21_MI35.xdf": {
+        "pyprep": {
+          "F8": [
+            "pyprep:correlation"
+          ],
+          "FC5": [
+            "pyprep:correlation"
+          ],
+          "FT10": [
+            "pyprep:correlation"
+          ],
+          "FT9": [
+            "pyprep:correlation"
+          ],
+          "T7": [
+            "pyprep:correlation"
+          ],
+          "T8": [
+            "pyprep:correlation",
+            "pyprep:psd"
+          ],
+          "TP10": [
+            "pyprep:correlation",
+            "pyprep:deviation",
+            "pyprep:psd"
+          ],
+          "TP7": [
+            "pyprep:psd"
+          ],
+          "TP9": [
+            "pyprep:correlation",
+            "pyprep:deviation",
+            "pyprep:psd"
+          ]
+        },
+        "ransac": {
+          "FT10": [
+            "ransac"
+          ],
+          "FT9": [
+            "ransac"
+          ],
+          "T7": [
+            "ransac"
+          ],
+          "T8": [
+            "ransac"
+          ],
+          "TP10": [
+            "ransac"
+          ],
+          "TP9": [
+            "ransac"
+          ]
+        },
+        "lof": {
+          "Fp1": [
+            "lof"
+          ],
+          "TP10": [
+            "lof"
+          ],
+          "TP9": [
+            "lof"
+          ]
+        }
+      }
+    },
+    "n_recordings": 4,
+    "n_eeg_channels": 64,
+    "fraction_flagged": 0.188,
+    "suspect_detector": false,
+    "lof_threshold": 2.5,
+    "lof_sweep": {
+      "1.5": [
+        "AF3",
+        "AF7",
+        "AF8",
+        "C1",
+        "Fp1",
+        "Fp2",
+        "Iz",
+        "P7",
+        "P8",
+        "T7",
+        "T8",
+        "TP10",
+        "TP7",
+        "TP8",
+        "TP9"
+      ],
+      "2.0": [
+        "AF7",
+        "AF8",
+        "C1",
+        "Fp1",
+        "Fp2",
+        "T8",
+        "TP10",
+        "TP9"
+      ],
+      "2.5": [
+        "AF7",
+        "AF8",
+        "Fp1",
+        "Fp2",
+        "TP10",
+        "TP9"
+      ],
+      "3.0": [
+        "AF7",
+        "AF8",
+        "Fp1",
+        "Fp2",
+        "TP10",
+        "TP9"
+      ]
+    },
+    "worst_lof_score": {
+      "Fp1": 7.07,
+      "TP10": 4.55,
+      "AF7": 4.3,
+      "Fp2": 4.17,
+      "TP9": 4.01,
+      "AF8": 3.71,
+      "C1": 2.17,
+      "T8": 2.03,
+      "TP7": 1.9,
+      "P7": 1.87,
+      "T7": 1.87,
+      "Iz": 1.74,
+      "TP8": 1.74,
+      "AF3": 1.67,
+      "P8": 1.59,
+      "FT10": 1.47,
+      "AF4": 1.47,
+      "F7": 1.41,
+      "AFz": 1.41,
+      "F8": 1.38,
+      "Oz": 1.37,
+      "FT9": 1.29,
+      "O2": 1.28,
+      "PO7": 1.24,
+      "FT8": 1.24,
+      "O1": 1.21,
+      "PO8": 1.2,
+      "CP5": 1.19,
+      "F5": 1.18,
+      "FT7": 1.18,
+      "F3": 1.16,
+      "FC6": 1.14,
+      "P5": 1.13,
+      "C5": 1.12,
+      "F6": 1.12,
+      "F1": 1.11,
+      "CP6": 1.1,
+      "Fz": 1.09,
+      "P6": 1.08,
+      "F4": 1.08,
+      "FC5": 1.08,
+      "C6": 1.07,
+      "F2": 1.05,
+      "FC3": 1.05,
+      "PO3": 1.04,
+      "PO4": 1.03,
+      "FC4": 1.01,
+      "POz": 1.01,
+      "P3": 1.0,
+      "FC1": 1.0,
+      "FC2": 0.99,
+      "CP3": 0.99,
+      "P4": 0.99,
+      "P1": 0.98,
+      "C3": 0.98,
+      "C4": 0.98,
+      "CP4": 0.98,
+      "C2": 0.97,
+      "Pz": 0.97,
+      "CP1": 0.97,
+      "P2": 0.97,
+      "CP2": 0.96,
+      "Cz": 0.96,
+      "CPz": 0.96
+    },
+    "manual": [],
+    "detected": "2026-09-23",
+    "mne_version": "1.9.0",
+    "reviewed": false,
+    "note": ""
+  }
+}

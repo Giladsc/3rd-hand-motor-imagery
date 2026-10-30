@@ -69,3 +69,10 @@ __pycache__/
 # Main_Experiment.ipynb and the *_Analysis.ipynb set.
 notebooks/Main.ipynb
 notebooks/Main2.ipynb
+
+# Local virtual environments
+.venv*/
+
+# Generated block map: per-participant recording start times. Local, like the
+# registry; rebuild it with block_analysis.build_block_map().
+configs/blocks.json
