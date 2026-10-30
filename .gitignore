@@ -1,0 +1,71 @@
+# ---------------------------------------------------------------------------
+# Nothing derived from participant data is committed. Recordings, trained
+# models, caches, figures and analysis outputs all stay local: they are either
+# rebuildable from the pipeline or they carry results that are not published
+# while data collection is ongoing. See README.md, "Data availability".
+# ---------------------------------------------------------------------------
+
+# Raw data and trained models
+Data/
+Recordings/
+Models/
+
+# Time-frequency output. TFRs/ is what src/tfr_batch.py writes; the _morlet and
+# _percent trees are hand-made copies kept for local comparison only.
+TFRs/
+TFRs_morlet/
+TFRs_percent/
+
+# Superseded by the per-class-set trees under Analysis/
+Metrics/
+
+# Generated outputs
+Figures/
+hyper_param_search_outputs/
+
+# Rebuildable pre-ICA epochs and fitted ICA (see src/tfr_batch.py)
+Cache/
+
+# Batch analyses (src/windowed_batch.py, src/full_epoch_batch.py,
+# src/session_batch.py). Layout is Analysis/<label>/{Cache,Windowed,FullEpoch,
+# Session}/ where <label> is the class set, so each desired_events configuration
+# keeps its own tree and the analyses share one epoch cache. The whole tree is
+# local: the caches and figures are rebuildable, and the *_summary files carry
+# per-participant results that are withheld pending publication.
+Analysis/
+
+# No figures are committed anywhere in this repository.
+*.png
+*.jpg
+*.jpeg
+*.svg
+*.gif
+
+# Participant-identifying configuration. Only the *.example.json templates are
+# committed; the .local.json files map pseudonyms to real identifiers and must
+# never be pushed. See src/subject_ids.py.
+configs/*.local.json
+
+# Scratch/temp files
+foo.csv
+return_df.csv
+annotations.json
+group_results*.json
+group_*.json
+group_performance_summary.csv
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Jupyter notebook checkpoints
+.ipynb_checkpoints/
+
+# IDE / local assistant config
+.vscode/
+
+# Superseded scratch notebooks, kept locally: their workflow now lives in
+# Main_Experiment.ipynb and the *_Analysis.ipynb set.
+notebooks/Main.ipynb
+notebooks/Main2.ipynb

@@ -1,0 +1,22 @@
+{
+  "_comment": [
+    "Template for configs/subjects.local.json, which is gitignored and never pushed.",
+    "Keys are pseudonyms (S01, S02, ... zero-padded, no fixed upper bound).",
+    "'source_id' is the prefix of that participant's files in Recordings/, e.g. a",
+    "source_id of 'ABC' resolves to Recordings/ABC_MI*.xdf. It is the only",
+    "identifying value in the project and it stays on the acquisition machine.",
+    "Copy this file to subjects.local.json and fill in your own cohort."
+  ],
+  "S01": {
+    "source_id": "REPLACE_ME",
+    "bad_electrodes": ["TP9", "TP10"],
+    "needs_channel_rename": false,
+    "cohort": "study"
+  },
+  "S02": {
+    "source_id": "REPLACE_ME",
+    "bad_electrodes": [],
+    "needs_channel_rename": true,
+    "cohort": "pilot"
+  }
+}

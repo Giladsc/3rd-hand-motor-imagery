@@ -1,0 +1,29 @@
+# pip mirror of environment.yml, for a non-conda install:
+#
+#   python -m venv .venv && . .venv/bin/activate   # Windows: .venv\Scripts\activate
+#   pip install -r requirements.txt
+#
+# Python 3.10 is what this is developed against. MNE is pinned because the FCz
+# reconstruction depends on version-specific referencing behaviour - see
+# docs/ARCHITECTURE.md.
+mne==1.6.1
+mne-icalabel==0.7.0
+pyriemann==0.3
+pyxdf==1.16.3
+pylsl==1.16.1
+
+numpy==1.26.4
+scipy==1.15.3
+pandas==2.3.3
+scikit-learn==1.6.1
+matplotlib==3.10.9
+seaborn==0.13.2
+tqdm
+joblib
+
+ipython
+notebook
+PyQt5
+
+# Optional extras, required only by the deep-learning baselines in
+# src/training.py. Install with:  pip install -r requirements-optional.txt
