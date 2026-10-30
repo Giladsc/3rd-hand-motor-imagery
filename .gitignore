@@ -34,12 +34,13 @@ Cache/
 # per-participant results that are withheld pending publication.
 Analysis/
 
-# No figures are committed anywhere in this repository.
+# Figures are outputs and stay local, except the README's images in docs/img/.
 *.png
 *.jpg
 *.jpeg
 *.svg
 *.gif
+!docs/img/*
 
 # Participant-identifying configuration. Only the *.example.json templates are
 # committed; the .local.json files map pseudonyms to real identifiers and must

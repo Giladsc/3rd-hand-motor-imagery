@@ -208,8 +208,7 @@ Models/                      decoder bundles: model + channel list + params
 ```
 
 All of it is gitignored. The caches and figures are rebuildable, and the summary
-files carry per-participant results. The group-level figures shown in the README
-are copied by hand into `docs/img/`.
+files carry per-participant results. `docs/img/` holds only the README's images.
 
 ## Gotchas
 
