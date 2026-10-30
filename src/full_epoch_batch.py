@@ -56,9 +56,33 @@ DIAGNOSTIC_MODES keeps the full comparison available - pass
 
 i.e. the per-file recipe dominates, and it decomposes as
 mean(file,class) = mean(file) + [mean(file,class) - mean(file)] - a label-free
-session-drift term plus a label-dependent class term. Which of the two carries the
-+0.063 was not measured; it needs per-file provenance, which the concatenated epoch
-cache does not retain.
+session-drift term plus a label-dependent class term.
+
+WHAT THE c2c BENEFIT ACTUALLY IS. Measured 2026-09-11, n=10, 'single', ts+FGDA+rct,
+0.2-4 s, chance 0.25. p is the SAME recipe as c with the estimation set narrowed to
+the fold's training trials (pooled, p IS c - verified to 3.8e-12), so this decomposes
+the headline exactly:
+
+    the headline benefit          (c2c - u2u)  +0.075   10/10   p = 0.002
+    self-inclusion inside it      (c2c - p2p)  +0.053   10/10   p = 0.002
+    what survives, test centered  (p2p - u2u)  +0.023    8/10   p = 0.08  (n.s.)
+    what survives, DEPLOYABLE     (p2u - u2u)  -0.006    2/10   p = 0.11  (n.s.)
+    does the rec restriction help (p2u - l2u)  +0.000    5/10   p = 0.88  (n.s.)
+    test-side label dependence    (p2p - p2u)  +0.029    9/10   p = 0.02
+    self-inclusion, train side    (c2u - p2u)  +0.049   10/10   p = 0.002
+
+So roughly 70% of the reported +0.075 is self-inclusion, and the remainder needs the
+TEST trial's label: the deployable form buys nothing at all (-0.006, 2/10). Restricting
+the estimation set to within a recording does not rescue it either - p2u - l2u is
+exactly zero, so the earlier l2u result was not an artefact of pooling across
+recordings, which is what it had been attributed to.
+
+Robustness: dropping S10 (20 groups of 4-10 trials) and S08 (a 2-trial group) moves
+self-inclusion from +0.053 to +0.040, still 8/8 at p < 0.001, and leaves p2u - u2u at
+-0.002. The conclusion does not rest on the subjects with the thinnest estimation sets.
+
+p2u - d2u (-0.007, 3/10, n.s.) is the class-term-vs-drift-term split the decomposition
+above asks for; neither term carries a deployable benefit.
 
 THE MODE TABLE (all of DIAGNOSTIC_MODES)
 ----------------------------------------
@@ -70,6 +94,12 @@ THE MODE TABLE (all of DIAGNOSTIC_MODES)
     l2l    fold-local       fold-local       no self-inclusion, either side
     l2u    fold-local       uncentered       fully leak-free
     u2u    uncentered       uncentered       no centering anywhere
+    t2t    per-trial CAR    per-trial CAR    label-free re-reference, deployable
+    r2r    per-recording    per-recording    label-free drift removal, deployable
+    d2d    rec fold-local   rec fold-local   the same, no self-inclusion
+    d2u    rec fold-local   uncentered       fully leak-free, label-free
+    p2p    class x rec FL   class x rec FL   c2c done leak-free: c2c - p2p IS the leak
+    p2u    class x rec FL   uncentered       the deployable form of the reported recipe
 
 Naming: <train>2<test>, where the letter is the centering recipe each side used:
 
@@ -80,9 +110,32 @@ Naming: <train>2<test>, where the letter is the centering recipe each side used:
     l   class means over the fold's TRAINING trials only (fold-local, no
         self-inclusion)
     u   not centered
+    t   each trial re-referenced to its OWN channel mean (a per-trial common average
+        reference). Label-free and estimation-set-free, so leak-free trivially - but
+        it removes no evoked response, so it is orthogonal to c/g/l, not a leak-free
+        version of them
+    r   the GRAND mean of each recording, over every trial in it, regardless of class
+        (the 'grand' epoch variant). Label-free. This is the per-recording drift that
+        c also removes, isolated from the class means that c removes along with it
+    d   the same per-recording grand mean, but over the fold's TRAINING trials only
+    p   class means WITHIN each recording, over the fold's TRAINING trials only.
+        Pooled over every trial this recipe IS c - the 'centered' variant is built by
+        center_epochs('class') running once per XDF file, so its grouping is already
+        (class x recording), verified to 3.8e-12. So p is c with the estimation set
+        narrowed, and c2c - p2p is self-inclusion and nothing else
+
+The grid the letters describe - each row is one quantity, each column an estimation
+set. d and p are both per-recording and both fold-local; what separates them is that
+d removes a grand mean (label-free) and p removes class means (label-dependent):
+
+                                       pooled  |  fold-local
+    per class, ignoring recording         g    |      l
+    per class, within recording           c    |      p
+    grand mean, within recording          r    |      d
 
 The same letters mean the same recipes in windowed_batch and session_batch, so
-c2c/c2u refer to the same thing in all three.
+c2c/c2u refer to the same thing in all three. Only full_epoch_batch implements the
+fold-local column; the other two raise on those recipes rather than substitute.
 
 'file' means class means computed PER XDF FILE (what EEG_Preprocessing does with
 CenterByClass=True, so it also removes between-session drift); 'global' means over every trial of the
@@ -107,9 +160,9 @@ REPORTING THIS IN A MANUSCRIPT
 - For significance use run_permutation_pass with n_permutations >= 200.
   Main_Experiment's n_permutations=10 cannot produce a usable p-value.
 
-NOTE: importing this module imports ``src.preprocessing``, which runs
-``%matplotlib qt`` at import time, so an IPython kernel is required. Use
-``notebooks/Full_Epoch_Analysis.ipynb``.
+NOTE: under IPython, importing this module (through ``src.preprocessing``) switches
+matplotlib to the Qt backend for interactive figures; a plain interpreter is fine too.
+Driven from ``notebooks/Full_Epoch_Analysis.ipynb``.
 """
 
 import copy
@@ -127,8 +180,10 @@ from .analysis_common import (BALANCE_TRIGGER_CLASS, CV_N_REPEATS, CV_N_SPLITS,
                               _assert_variants_aligned, _balance_indices,
                               _batch_backend, _capture_figures, _class_counts,
                               _make_cv_split, _merge_group_results, _meta_from_cache,
-                              _run_provenance, _savefig, assert_caveat_modes, default_params,
-                              load_or_build_epochs, subject_files, subject_params)
+                              _run_provenance, _savefig, as_selection,
+                              assert_caveat_modes, default_params,
+                              load_or_build_epochs, subject_files, subject_params,
+                              variants_for_recipes)
 # re-exported so `from src.full_epoch_batch import *` gives the notebook these too -
 # the parameters cell needs every one of them
 from .analysis_common import (ELECTRODE_GROUP_NAMES, ELECTRODE_GROUPS,  # noqa: F401
@@ -136,10 +191,13 @@ from .analysis_common import (ELECTRODE_GROUP_NAMES, ELECTRODE_GROUPS,  # noqa: 
                               list_subjects, run_label)
 from .analysis_common import project_paths as _common_paths
 from .evaluation import (plot_accuracy_group_full_epoch,
-                         plot_average_confusion_full_epoch_group)
+                         plot_accuracy_strip_full_epoch,
+                         plot_average_confusion_full_epoch_group,
+                         t_ci95_halfwidth)
 from .group_analysis_full_epoch import (add_subject_to_group_full_epoch,
                                         load_group_results_full_epoch,
                                         save_group_results_full_epoch)
+from .preprocessing import standard_event_id
 from .training import run_full_epoch_classification_cv, run_permutation_test
 
 #%%
@@ -196,6 +254,29 @@ DIAGNOSTIC_MODES = {
     'l2l': ('fold', 'fold'),
     'l2u': ('fold', None),
     'u2u': (None, None),
+    # The label-free recipes. No cross modes for these on purpose: c2u exists because
+    # per-class centering CANNOT be applied to an unlabelled trial, so a centered
+    # model is necessarily served uncentered data - the mismatch is forced by
+    # deployment. These two need no labels and no estimation set from the training
+    # side, so a live system applies the identical transform to every incoming trial;
+    # t2u would measure a train/test preprocessing bug, not a quantity. d2u is the
+    # exception, and is the leak-free reference in the same sense l2u is.
+    't2t': ('trial', 'trial'),
+    'r2r': ('recording', 'recording'),
+    'd2d': ('rec_fold', 'rec_fold'),
+    'd2u': ('rec_fold', None),
+    # The fold-local form of the REPORTED recipe. 'rec_class_fold' pooled over every
+    # trial IS the 'centered' variant, so p is c with the estimation set narrowed to
+    # the fold's training trials - and c2c - p2p is the self-inclusion in the
+    # headline number and nothing else.
+    'p2p': ('rec_class_fold', 'rec_class_fold'),
+    'p2u': ('rec_class_fold', None),
+    # p2p made honest: the test side subtracts the RECORDING's grand mean instead of
+    # its class mean, which needs no labels and so is computable for an unlabelled
+    # trial. Note the two sides are then doing different things - training data has
+    # its between-class differences removed, test data keeps them - so this is a
+    # train/test mismatch by construction, the same shape as c2u.
+    'p2d': ('rec_class_fold', 'rec_fold'),
 }
 
 # Deltas for the diagnostic mode set; each compares two modes differing in exactly
@@ -206,6 +287,27 @@ MODE_DELTAS = {
     'label_dependence_only': ('l2l', 'l2u'),
     'per_file_vs_global': ('c2c', 'g2g'),
     'centering_benefit_deployable': ('l2u', 'u2u'),
+    # The per-recording drift question. c2c is worth +0.063 while l2u - u2u is -0.010,
+    # and 'fold' pools class means ACROSS recordings - so the per-recording component
+    # of the c2c benefit has never been tested on its own, label-free. These three
+    # test it: does removing it help, how much of that is self-inclusion, and what
+    # survives when the estimation set is the fold's training trials only.
+    'recording_drift_benefit': ('r2r', 'u2u'),
+    'recording_self_inclusion': ('r2r', 'd2d'),
+    'recording_drift_deployable': ('d2u', 'u2u'),
+    'trial_car_benefit': ('t2t', 'u2u'),
+    # The reported recipe, done leak-free. p pools to exactly what c is, so these
+    # decompose the c2c headline into what survives fold-local estimation and what
+    # does not.
+    'per_file_self_inclusion': ('c2c', 'p2p'),        # the leak IN the headline
+    'per_file_self_inclusion_train': ('c2u', 'p2u'),  # the same, train side only
+    'within_rec_class_deployable': ('p2u', 'u2u'),    # leak-free benefit over none
+    'within_rec_vs_pooled_class': ('p2u', 'l2u'),     # does the recording restriction rescue l2u
+    'within_rec_label_dependence': ('p2p', 'p2u'),    # what the test-side labels buy
+    'within_rec_class_term': ('p2u', 'd2u'),          # class term vs grand term, both leak-free
+    'honest_test_side_drift': ('p2d', 'p2u'),         # what drift-correcting the test side buys
+    'honest_class_centering': ('p2d', 'u2u'),         # the deployable p recipe, end to end
+    'cost_of_no_test_labels': ('p2p', 'p2d'),         # p2p's ceiling over its honest form
 }
 
 PERMUTATION_N = 200          # >= 200 for a usable p-value; 10 (Main_Experiment) is not
@@ -224,16 +326,60 @@ CAVEATS = [
     "Definition 'single' uses one covariance per trial over the whole window - no sliding, no "
     "voting - and is better conditioned than the 2 s windows.",
     "Class-mean centering is LABEL-DEPENDENT: a trial's class must be known to centre it, so "
-    "any mode whose TEST source is centered (c2c, g2g, l2l) reports a quantity a decoder "
+    "any mode whose TEST source is centered (c2c, g2g, l2l, p2p) reports a quantity a decoder "
     "cannot achieve on unlabelled data. Those are separability measures, not decoder accuracy.",
+    "HOW BIG THE TRAIN-SIDE LEAK IS, measured rather than asserted. The 'file' recipe's class "
+    "means include the test trials, so c2u and c2c are inflated. In the pre-cue window "
+    "(-2..0 s), where the true class signal is exactly zero, n=19 ts+FGDA+rct gives u2u "
+    "0.2547 (the artifact floor), c2u 0.2585 and c2c 0.2597 against 0.25 chance - so the "
+    "part attributable to centering is +0.004 to +0.005. The independent estimate g2u - l2u "
+    "is +0.011 (9/10 subjects, p=0.004). Small, and an order of magnitude below the "
+    "protocol effect (within -> cross-recording -> LOSO spans 0.20+).",
     "Three centering recipes, and they are not interchangeable: 'file' is what "
     "EEG_Preprocessing produces with CenterByClass=True (class means PER XDF FILE, so it also "
     "removes between-session drift); 'global' uses class means over every trial; 'fold' uses the fold's training "
-    "trials only. File boundaries cannot be recovered from the concatenated epochs, so the "
-    "leave-one-out comparison is made against 'global' (g2g - l2l), and c2c - g2g reports "
-    "separately what the per-file recipe adds.",
-    "l2u is the only fully leak-free deployable number: training-side centering estimated from "
-    "training trials only, test data untouched.",
+    "trials only. The leave-one-out comparison is made against 'global' (g2g - l2l) for "
+    "historical reasons, and c2c - g2g reports separately what the per-file recipe adds "
+    "(+0.063 when measured). Per-trial recording provenance now exists "
+    "(epochs.metadata['recording']), so a per-file estimation set IS recomputable at "
+    "analysis time - an earlier claim here that it was not is obsolete.",
+    "THREE fully leak-free deployable numbers now: l2u, d2u and p2u - training-side "
+    "centering estimated from training trials only, test data untouched. l2u is not the "
+    "one to report: l2u - u2u measured -0.010 (n.s.), i.e. leak-free centering scored no "
+    "better than not centering at all, because 'fold' pools class means ACROSS recordings "
+    "and so destroys the per-file structure that carries the benefit. p2u is that same "
+    "recipe with the pooling removed, which is what makes p2u - l2u the test of whether "
+    "the recording restriction is what matters.",
+    "THE REPORTED c2c NUMBER IS ITS OWN POOLED ESTIMATE, and p is the leak-free version "
+    "of it. The 'centered' variant's class means are computed per XDF file over every "
+    "trial in that file, INCLUDING the trials a fold later tests on. 'rec_class_fold' is "
+    "the identical recipe with the estimation set narrowed to the fold's training trials "
+    "- verified: centering the uncentered variant per (class x recording) over all trials "
+    "reproduces the 'centered' variant to 3.8e-12 on a 5.96e-5 scale, the float32 storage "
+    "floor (tests/test_fold_local_centered.py). So c2c - p2p is the self-inclusion in the "
+    "headline number and nothing else, and p2u is its deployable form.",
+    "TWO CONFOUNDS when reading p2p against c2c, both of which inflate the gap for "
+    "reasons other than leak. (1) ESTIMATION-SET SIZE: a fold-local mean comes from ~8-12 "
+    "trials against 10-15 pooled, so part of any drop is estimator variance. (2) A "
+    "CLASS-DEPENDENT GAIN that pooled centering imprints and fold-local centering does "
+    "not: x_i - m_g = (1 - 1/n_g)(x_i - m_-i) exactly, so each class is scaled by its own "
+    "group size. This config has 10 FixatedRest against 15 per MI class per recording, "
+    "giving variance gains of 0.810 vs 0.871 - a 7.5% class-dependent difference created "
+    "by the centering arithmetic rather than by brain activity, which a tangent-space "
+    "classifier reads straight off the covariance trace. Check any large c2c - p2p "
+    "against per-subject class counts before attributing it to anything subtler.",
+    "TWO LABEL-FREE RECIPES, both applicable to an unlabelled trial and so both "
+    "deployable, unlike c/g/l. 't' re-references each trial to its own channel mean: "
+    "leak-free trivially (no estimation set at all) but it removes NO evoked response, "
+    "so t2t is not a leak-free version of c2c - it is a different preprocessing "
+    "choice. It also costs one covariance rank, so t2t requires a shrunk estimator; "
+    "classifier_training refuses the unregularized CSP pipelines on it. 'r' removes "
+    "each RECORDING's grand mean, which is the between-session drift that c removes "
+    "along with the class means. On one subject it accounts for 25.8% of the energy "
+    "c2c removes, using no labels; d2d and d2u size its self-inclusion and its "
+    "fold-local form. r2r is transductive WITHIN a recording - the test recording's "
+    "mean comes from its own trials - which is the same bargain RiemannianRecentering "
+    "already makes, and needs a buffer of trials online rather than a single window.",
     "The 4-class config runs unbalanced (balancing applies only when a 'Rest' class is "
     "present), so accuracy sits against a per-subject majority_baseline rather than "
     "1/n_classes. Macro F1 is reported beside it.",
@@ -298,39 +444,60 @@ def full_epoch_params(definition, params_dict=None):
 # ============================================================
 
 
-def _fold_local_centered(data, codes, source_idx):
+def _fold_local_centered(data, groups, source_idx):
     """
-    Subtract from every trial the mean of its own class, computed over ``source_idx``.
+    Subtract from every trial the mean of its own GROUP, computed over ``source_idx``.
 
-    This is the one genuinely new primitive here. With ``source_idx`` set to the
-    fold's training trials it removes the self-inclusion that pooled centering has
-    (where a trial contributes ~1/n of the mean subtracted from itself), while
-    keeping the label-dependence - which is exactly the contrast the diagnostic
-    needs. With ``source_idx`` set to every trial it reproduces pooled centering.
+    This is the one genuinely new primitive here, and it is deliberately generic over
+    what a group is - the caller decides by what it passes:
+
+      * event codes  -> per-CLASS means, the label-dependent recipe ('global'/'fold').
+      * recording ids -> per-RECORDING grand means, label-free ('recording'/'dfold').
+        This is the same quantity CenterMode='grand' produces at preprocessing time,
+        but with the estimation set under the caller's control.
+
+    With ``source_idx`` set to the fold's training trials it removes the
+    self-inclusion that pooled centering has (where a trial contributes ~1/n of the
+    mean subtracted from itself); with ``source_idx`` set to every trial it
+    reproduces the pooled form.
 
     Parameters
     ----------
     data : (n_trials, n_channels, n_times) array
-    codes : (n_trials,) array of int event codes
+    groups : (n_trials,) array
+        The grouping to centre within - event codes or recording ids.
     source_idx : array of int
-        Rows the class means are estimated from.
+        Rows the group means are estimated from.
 
     Returns
     -------
     (n_trials, n_channels, n_times) array
-        A new array; ``data`` is not modified.
+        A new array; ``data`` is not modified. Groups with fewer than two rows in
+        ``source_idx`` are passed through uncentered - see the loop for why one row
+        is a failure case rather than a thin estimate.
     """
     out = np.array(data, dtype=float, copy=True)
     source_idx = np.asarray(source_idx)
-    source_codes = codes[source_idx]
-    for code in np.unique(codes):
-        rows = source_idx[source_codes == code]
-        if len(rows) == 0:
-            # class absent from the estimation set: leave it alone rather than
-            # subtracting a mean derived from other classes
-            print(f"  !! class code {code} absent from the centering source; not centered")
+    groups = np.asarray(groups)
+    source_groups = groups[source_idx]
+    for group in np.unique(groups):
+        rows = source_idx[source_groups == group]
+        if len(rows) < 2:
+            # Fewer than two source rows: leave the group alone rather than subtract a
+            # mean derived from other groups (len 0) or annihilate a trial (len 1).
+            #
+            # The len==1 case is not a nicety. Subtracting a single trial's own value
+            # from itself gives IDENTICALLY ZERO, whose covariance has rank 0, and the
+            # tangent-space pipelines then fail with "Matrices must be positive
+            # definite" - which is how S08's 2-trial (class x recording) group first
+            # surfaced. One row is also a useless mean estimate for the group's other
+            # trials, so there is nothing to salvage by centering only those.
+            print(f"  !! group {group!r} has {len(rows)} row(s) in the centering "
+                  f"source; not centered")
             continue
-        out[codes == code] -= out[rows].mean(axis=0)
+        # reads from `out`, not `data`, but groups are disjoint so nothing an earlier
+        # iteration wrote can reach this one
+        out[groups == group] -= out[rows].mean(axis=0)
     return out
 
 
@@ -341,38 +508,125 @@ def _as_epochs(template, data):
                            verbose='error')
 
 
-def _static_source(recipe, epochs_by_variant, cropped_by_variant, codes, cache):
+# {recipe: epoch variant}. A recipe in this map is produced at PREPROCESSING time and
+# read straight out of the epoch cache; everything else is derived in memory below.
+# The modes name recipes, the cache is keyed on variants, and this is where the two
+# vocabularies meet - the same role _RECIPE_VARIANTS plays in windowed_batch and
+# session_batch, which support only the first two.
+_RECIPE_VARIANTS = {
+    'file': 'centered',
+    None: 'uncentered',
+    'trial': 'trial',
+    'recording': 'grand',
+}
+
+# Derived recipes: {recipe: what to group by when averaging}. 'class' reproduces the
+# label-dependent per-class means; 'recording' takes each recording's grand mean,
+# which uses no labels at all. _fold_local_centered is generic over the grouping, so
+# these differ only in which array it gets.
+_RECIPE_GROUPING = {'global': 'class', 'fold': 'class', 'rec_fold': 'recording',
+                    'rec_class_fold': 'class_recording'}
+
+# Derived recipes whose estimation set is the FOLD's training trials. The rest are
+# computed once per subject.
+_FOLD_RECIPES = ('fold', 'rec_fold', 'rec_class_fold')
+
+# {fold recipe: the pooled recipe run_permutation_test can reproduce}. Every
+# _FOLD_RECIPES entry needs one, and no value may itself be fold-dependent.
+#
+# 'rec_class_fold' pools to 'file', NOT 'global': its grouping is (class x
+# recording), which is exactly what the 'centered' variant contains - centering the
+# uncentered variant that way over all trials reproduces it to 3.8e-12 on a 6e-5
+# scale (tests/test_fold_local_centered.py). Pooling it to 'global' would silently
+# permute a different recipe.
+_POOLED = {'fold': 'global', 'rec_fold': 'recording', 'rec_class_fold': 'file'}
+
+# {recipe: the variant its DATA comes from}. The derived recipes are all computed
+# from the uncentered epochs, so a run using only those need never build another
+# variant - this is what _variants_needed hands to variants_for_recipes.
+_RECIPE_SOURCE_VARIANTS = dict(_RECIPE_VARIANTS,
+                               **{r: 'uncentered' for r in _RECIPE_GROUPING})
+
+# {recipe: the variant whose PARAMS describe what it produces}. Not the same map: a
+# derived recipe has no cache entry but it does have a centering, and downstream code
+# reads CenterByClass/CenterMode to decide what is legal. 'global' and 'fold' remove
+# class means, so dpca+ts+lda must refuse them exactly as it refuses 'centered', and
+# so does 'rec_class_fold'; 'rec_fold' removes a per-recording grand mean, as
+# 'grand' does.
+_RECIPE_PARAM_VARIANTS = dict(_RECIPE_VARIANTS,
+                              **{'global': 'centered', 'fold': 'centered',
+                                 'rec_class_fold': 'centered', 'rec_fold': 'grand'})
+
+
+def _variants_needed(modes):
+    """The epoch variants a set of modes must actually load."""
+    recipes = {r for mode in modes for r in DIAGNOSTIC_MODES[mode]}
+    return variants_for_recipes(recipes, _RECIPE_SOURCE_VARIANTS)
+
+
+def _grouping_arrays(epochs_by_variant, events):
+    """
+    {grouping name: (n_trials,) array}, for _fold_local_centered.
+
+    Reads whichever variant happens to be loaded - _assert_variants_aligned has
+    already established that they are the same trials in the same order, so the
+    event codes and the recording column are identical across them.
+    """
+    epochs = next(iter(epochs_by_variant.values()))
+    if epochs.metadata is None or 'recording' not in epochs.metadata:
+        # no per-recording provenance: one group, so the recording recipes become
+        # a subject-global grand mean rather than silently centering on nothing,
+        # and the (class x recording) recipe degenerates to the per-class one
+        print("  !! epochs carry no 'recording' column; the per-recording recipes "
+              "will use a single subject-wide group")
+        recording = np.zeros(len(events), dtype=int)
+    else:
+        recording = epochs.metadata['recording'].to_numpy()
+    # (class x recording) as ONE key, because _fold_local_centered selects with
+    # `groups == group` - a 1-D array of scalars, so a 2-D stack or an array of
+    # tuples will not do. '|' is unambiguous: event codes are ints and a Windows
+    # filename cannot contain it. With no 'recording' column this degenerates to
+    # the class key, i.e. 'rec_class_fold' collapses to 'fold'.
+    class_recording = np.array(['%s|%s' % (c, r)
+                                for c, r in zip(events[:, 2], recording)],
+                               dtype=object)
+    return {'class': events[:, 2], 'recording': recording,
+            'class_recording': class_recording}
+
+
+def _static_source(recipe, epochs_by_variant, cropped_by_variant, groups, cache):
     """
     The (cropped, full) epochs for a recipe that does not depend on the fold.
 
     'global' is computed once per subject and cached, since its estimation set is
     every trial regardless of fold.
     """
-    if recipe == 'file':
-        return cropped_by_variant['centered'], epochs_by_variant['centered']
-    if recipe is None:
-        return cropped_by_variant['uncentered'], epochs_by_variant['uncentered']
-    if recipe == 'global':
-        if 'global' not in cache:
-            all_idx = np.arange(len(codes))
+    if recipe in _RECIPE_VARIANTS:
+        variant = _RECIPE_VARIANTS[recipe]
+        return cropped_by_variant[variant], epochs_by_variant[variant]
+    if recipe in _RECIPE_GROUPING and recipe not in _FOLD_RECIPES:
+        if recipe not in cache:
+            by = groups[_RECIPE_GROUPING[recipe]]
+            all_idx = np.arange(len(by))
             base_cropped = cropped_by_variant['uncentered']
             base_full = epochs_by_variant['uncentered']
-            cache['global'] = (
+            cache[recipe] = (
                 _as_epochs(base_cropped,
-                           _fold_local_centered(base_cropped.get_data(), codes, all_idx)),
+                           _fold_local_centered(base_cropped.get_data(), by, all_idx)),
                 _as_epochs(base_full,
-                           _fold_local_centered(base_full.get_data(), codes, all_idx)))
-        return cache['global']
+                           _fold_local_centered(base_full.get_data(), by, all_idx)))
+        return cache[recipe]
     raise ValueError(f"recipe {recipe!r} is fold-dependent; use the fold-local driver")
 
 
 def _run_cv_static(mode, epochs_by_variant, cropped_by_variant, events, params, cache):
     """Single call into run_full_epoch_classification_cv - no per-fold centering."""
     train_recipe, test_recipe = DIAGNOSTIC_MODES[mode]
+    groups = _grouping_arrays(epochs_by_variant, events)
     cropped, _ = _static_source(train_recipe, epochs_by_variant, cropped_by_variant,
-                                events[:, 2], cache)
+                                groups, cache)
     _, full = _static_source(test_recipe, epochs_by_variant, cropped_by_variant,
-                             events[:, 2], cache)
+                             groups, cache)
     tmin, tmax = FULL_EPOCH_WINDOW
     return run_full_epoch_classification_cv(
         full, cropped, _make_cv_split(cropped, events), params, tmin=tmin, tmax=tmax)
@@ -390,27 +644,44 @@ def _run_cv_fold_local(mode, epochs_by_variant, cropped_by_variant, events, para
     """
     train_recipe, test_recipe = DIAGNOSTIC_MODES[mode]
     tmin, tmax = FULL_EPOCH_WINDOW
-    codes = events[:, 2]
 
     base_cropped = cropped_by_variant['uncentered']
     base_full = epochs_by_variant['uncentered']
     cropped_data = base_cropped.get_data()
     full_data = base_full.get_data()
+    groups = _grouping_arrays(epochs_by_variant, events)
+    # Say once, up front, how thin the estimation sets are. RepeatedStratifiedKFold
+    # stratifies by CLASS and is blind to recording, so a small (class x recording)
+    # group can land entirely in a test fold and go uncentered - _fold_local_centered
+    # prints per fold, which is easy to lose in scrollback over 10 folds x 13 modes.
+    # It also sizes the confound in reading p2p against c2c: a fold-local mean over
+    # ~8 trials is noisier than a pooled one over ~12, so part of any drop is
+    # estimator variance rather than removed leak.
+    for recipe in set(DIAGNOSTIC_MODES[mode]) & set(_FOLD_RECIPES):
+        by = groups[_RECIPE_GROUPING[recipe]]
+        sizes = {g: int((by == g).sum()) for g in np.unique(by)}
+        small = {g: n for g, n in sizes.items() if n < CV_N_SPLITS}
+        print(f"  [{mode}/{recipe}] {len(sizes)} group(s), "
+              f"sizes {min(sizes.values())}-{max(sizes.values())}"
+              + (f"; {len(small)} below n_splits={CV_N_SPLITS} {small} - those may "
+                 f"go uncentered in some folds" if small else ""))
 
     fold_accuracies, fold_confusion_matrices = [], []
     for train_idx, test_idx in _make_cv_split(base_cropped, events):
-        if train_recipe == 'fold':
+        if train_recipe in _FOLD_RECIPES:
+            by = groups[_RECIPE_GROUPING[train_recipe]]
             train_source = _as_epochs(
-                base_cropped, _fold_local_centered(cropped_data, codes, train_idx))
+                base_cropped, _fold_local_centered(cropped_data, by, train_idx))
         else:
             train_source, _ = _static_source(train_recipe, epochs_by_variant,
-                                             cropped_by_variant, codes, cache)
-        if test_recipe == 'fold':
+                                             cropped_by_variant, groups, cache)
+        if test_recipe in _FOLD_RECIPES:
+            by = groups[_RECIPE_GROUPING[test_recipe]]
             test_source = _as_epochs(
-                base_full, _fold_local_centered(full_data, codes, train_idx))
+                base_full, _fold_local_centered(full_data, by, train_idx))
         else:
             _, test_source = _static_source(test_recipe, epochs_by_variant,
-                                            cropped_by_variant, codes, cache)
+                                            cropped_by_variant, groups, cache)
         accs, cms = run_full_epoch_classification_cv(
             test_source, train_source, [(train_idx, test_idx)], params,
             tmin=tmin, tmax=tmax)
@@ -422,7 +693,7 @@ def _run_cv_fold_local(mode, epochs_by_variant, cropped_by_variant, events, para
 def _run_cv(mode, epochs_by_variant, cropped_by_variant, events, params, cache=None):
     """Dispatch to the static or fold-local driver."""
     cache = {} if cache is None else cache
-    if 'fold' in DIAGNOSTIC_MODES[mode]:
+    if any(r in _FOLD_RECIPES for r in DIAGNOSTIC_MODES[mode]):
         return _run_cv_fold_local(mode, epochs_by_variant, cropped_by_variant, events,
                                   params, cache)
     return _run_cv_static(mode, epochs_by_variant, cropped_by_variant, events, params, cache)
@@ -434,10 +705,36 @@ def _run_cv(mode, epochs_by_variant, cropped_by_variant, events, params, cache=N
 # ============================================================
 
 
-def _prepare_subject(subject, params_dict=None, paths=None, force=False,
-                     seed=RANDOM_SEED, balance_trigger_class=BALANCE_TRIGGER_CLASS):
+def _merge_classes(epochs, class_merge):
     """
-    Load both epoch variants, assert alignment, balance once with a shared selection.
+    Collapse classes in place: ``{'Idle': ['FixatedRest', 'Rest']}``.
+
+    Sources the subject lacks are skipped; a group with none present is left out.
+    The new code comes from preprocessing.standard_event_id when it names the class,
+    otherwise the smallest source code.
+    """
+    for new, sources in class_merge.items():
+        present = [s for s in sources if s in epochs.event_id]
+        if not present:
+            continue
+        code = standard_event_id.get(new, min(epochs.event_id[s] for s in present))
+        clash = [k for k, v in epochs.event_id.items() if v == code and k not in present]
+        if clash:
+            raise ValueError(f"class_merge: code {code} for {new!r} is already used by {clash}")
+        mne.epochs.combine_event_ids(epochs, present, {new: code}, copy=False)
+    return epochs
+
+
+def _prepare_subject(subject, variants=None, params_dict=None, paths=None,
+                     force=False, seed=RANDOM_SEED,
+                     balance_trigger_class=BALANCE_TRIGGER_CLASS):
+    """
+    Load the requested epoch variants, assert alignment, balance once with a
+    shared selection.
+
+    ``variants`` defaults to every one of EPOCH_VARIANTS. Params are built for
+    all of them regardless - they are just dicts, and the mode loop needs the
+    params of recipes it derives rather than loads.
 
     Returns ``(epochs_by_variant, events, params_by_variant, shared_meta)``. The
     shared balancing selection is what keeps the variants trial-aligned, which every
@@ -447,28 +744,44 @@ def _prepare_subject(subject, params_dict=None, paths=None, force=False,
     np.random.seed(seed)
     random.seed(seed)
 
+    variants = tuple(variants) if variants else EPOCH_VARIANTS
     epochs_by_variant, params_by_variant, meta = {}, {}, None
     for variant in EPOCH_VARIANTS:
-        params = subject_params(subject, variant, params_dict, paths)
+        params_by_variant[variant] = subject_params(subject, variant, params_dict, paths)
+        if variant not in variants:
+            continue
         epochs_by_variant[variant], meta = load_or_build_epochs(
-            subject, variant, params, paths, force)
-        params_by_variant[variant] = params
+            subject, variant, params_by_variant[variant], paths, force)
     _assert_variants_aligned(subject, epochs_by_variant)
 
-    reference = epochs_by_variant[EPOCH_VARIANTS[0]]
+    # the first LOADED variant, not EPOCH_VARIANTS[0] - that one may not be loaded
+    ref_variant = next(v for v in EPOCH_VARIANTS if v in epochs_by_variant)
+
+    # Before balancing, so a merged class is balanced as one class. Applied to every
+    # loaded variant identically, which keeps them trial-aligned.
+    class_merge = params_by_variant[ref_variant].get('class_merge')
+    if class_merge:
+        for variant, epochs in epochs_by_variant.items():
+            _merge_classes(epochs, class_merge)
+        print(f"  [{subject}] merged classes {class_merge} -> "
+              f"{_class_counts(epochs_by_variant[ref_variant])}")
+
+    reference = epochs_by_variant[ref_variant]
     counts_before, n_before = _class_counts(reference), len(reference)
     keep, balanced = _balance_indices(reference, balance_trigger_class)
     if keep is not None:
         epochs_by_variant = {v: e[keep] for v, e in epochs_by_variant.items()}
-        reference = epochs_by_variant[EPOCH_VARIANTS[0]]
+        reference = epochs_by_variant[ref_variant]
         print(f"  [{subject}] balanced {counts_before} -> {_class_counts(reference)}")
 
     events = reference.events
     for params in params_by_variant.values():
+        # a merged class replaces its sources in the label space
+        wanted = set(params['desired_events']) | set(class_merge or ())
         params['events_trigger_dict'] = {k: v for k, v in reference.event_id.items()
-                                         if k in params['desired_events']}
+                                         if k in wanted}
         params['desired_events'] = list(params['events_trigger_dict'])
-    base = params_by_variant[EPOCH_VARIANTS[0]]
+    base = params_by_variant[ref_variant]
     assert set(base['events_trigger_dict'].values()) == set(np.unique(events[:, 2])), (
         f"[{subject}] label space mismatch")
 
@@ -485,6 +798,7 @@ def _prepare_subject(subject, params_dict=None, paths=None, force=False,
         'counts_before': counts_before,
         'counts_after': counts_after,
         'balanced': balanced,
+        'class_merge': class_merge or None,
         'majority_baseline': (max(counts_after.values()) / sum(counts_after.values())
                               if counts_after else None),
     }
@@ -500,24 +814,47 @@ def run_subject_full_epoch(subject, definitions=None, modes=None, params_dict=No
     Returns ``{(definition, mode): result dict}``.
     """
     paths = paths or project_paths()
-    definitions = list(definitions or DEFINITIONS)
-    modes = list(modes or MODES)
+    definitions = as_selection(definitions, DEFINITIONS, 'definitions', 'full_epoch_batch')
+    modes = as_selection(modes, DIAGNOSTIC_MODES, 'modes', 'full_epoch_batch',
+                         default=MODES)
+    if (params_dict or {}).get('class_merge'):
+        # The centered cache removed each SOURCE class's mean per file, not the merged
+        # class's, so these modes would silently centre by the unmerged labels.
+        per_file = [m for m in modes if 'file' in DIAGNOSTIC_MODES[m]]
+        if per_file:
+            raise ValueError(f"class_merge cannot run {per_file}: the per-file centered "
+                             f"cache is centered by the source classes, not the merged ones.")
     started = time.perf_counter()
 
     epochs_by_variant, events, params_by_variant, shared = _prepare_subject(
-        subject, params_dict, paths, force, seed, balance_trigger_class)
+        subject, _variants_needed(modes), params_dict, paths, force, seed,
+        balance_trigger_class)
+    ref_variant = next(v for v in EPOCH_VARIANTS if v in epochs_by_variant)
 
     results = {}
     for definition in definitions:
-        params = full_epoch_params(definition, params_by_variant[EPOCH_VARIANTS[0]])
+        # Crop bounds are definition-dependent only, so any variant's params give
+        # the same window; the per-MODE params come from the train variant below.
+        crop_params = full_epoch_params(definition, params_by_variant[ref_variant])
         cropped_by_variant = {
-            v: e.copy().crop(params['classifier_window_s'], params['classifier_window_e'])
+            v: e.copy().crop(crop_params['classifier_window_s'],
+                             crop_params['classifier_window_e'])
             for v, e in epochs_by_variant.items()}
         # the 'global' recipe does not depend on the fold, so build it once per
         # definition and share it across modes
         recipe_cache = {}
 
         for mode in modes:
+            # The TRAIN recipe's params, not a fixed variant's. CenterByClass and
+            # CenterMode are what subject_params varies by variant, and two things
+            # downstream read them: dpca+ts+lda refuses data whose class means are
+            # already gone, and classifier_training refuses unshrunk CSP on the
+            # rank-deficient 'trial' recipe. A fixed variant would refuse valid
+            # runs AND disarm the guard on the one recipe that needs it - besides
+            # recording a wrong CenterByClass with every uncentered result.
+            params = full_epoch_params(
+                definition,
+                params_by_variant[_RECIPE_PARAM_VARIANTS[DIAGNOSTIC_MODES[mode][0]]])
             mode_started = time.perf_counter()
             accs, cms = _run_cv(mode, epochs_by_variant, cropped_by_variant, events,
                                 params, recipe_cache)
@@ -677,7 +1014,7 @@ def build_summary(results_by_cell, subject_meta, failures=None, params_dict=None
         group_row[f'f1_macro_{definition}_{mode}'] = float(np.nanmean(f1s))
         group_stats[f'{definition}/{mode}'] = {
             'n_subjects': int(len(values)), 'mean': float(values.mean()),
-            'between_sd': sd, 'sem': sem, 'ci95': 1.96 * sem if len(values) > 1 else float('nan'),
+            'between_sd': sd, 'sem': sem, 'ci95': t_ci95_halfwidth(values),
             'min': float(values.min()), 'max': float(values.max()),
             'f1_macro': float(np.nanmean(f1s))}
     for definition in DEFINITIONS:
@@ -748,7 +1085,7 @@ def _print_summary(df, group_stats):
 
 
 def save_group_figures(entries, definition, mode, n_classes, paths=None):
-    """Group accuracy bar chart and pooled confusion matrix for one cell."""
+    """Group accuracy bar chart, per-subject dot plot and pooled confusion matrix for one cell."""
     paths = paths or project_paths()
     out_dir = _out_dir(paths.group_figures, definition, mode)
     group_results = []
@@ -760,6 +1097,10 @@ def save_group_figures(entries, definition, mode, n_classes, paths=None):
     _capture_figures(plot_accuracy_group_full_epoch, out_dir / 'accuracy_group.png', paths,
                      group_results_full_epoch=group_results, n_classes=n_classes,
                      figsize=(10, 5))
+    _capture_figures(plot_accuracy_strip_full_epoch, out_dir / 'accuracy_strip.png', paths,
+                     group_results_full_epoch=group_results, n_classes=n_classes,
+                     title=(f'Full-Epoch Accuracy — {definition} / {mode}, '
+                            f'{FULL_EPOCH_WINDOW[0]}–{FULL_EPOCH_WINDOW[1]}s'))
     _capture_figures(plot_average_confusion_full_epoch_group,
                      out_dir / 'confusion_group.png', paths,
                      group_results_full_epoch=group_results, normalize=True, figsize=(8, 7))
@@ -822,8 +1163,13 @@ def load_full_epoch_results(paths=None, label=None, params_dict=None):
     """Reload previously saved group results, keyed by (definition, mode)."""
     paths = paths or project_paths(label=label, params_dict=params_dict)
     results_by_cell, subject_meta = {}, {}
+    # DIAGNOSTIC_MODES, not MODES: a diagnostic run writes group_full_epoch_*_<mode>.json
+    # for every mode it ran, but MODES is only {'c2c'}, so iterating it here made those
+    # files unreadable - summarize_full_epoch() would silently drop c2u/g2g/l2u/... and
+    # rebuild the summary from c2c alone. DIAGNOSTIC_MODES is a superset of MODES, and
+    # cells with no file on disk stay empty and are skipped downstream.
     for definition in DEFINITIONS:
-        for mode in MODES:
+        for mode in DIAGNOSTIC_MODES:
             path = paths.metrics_group / GROUP_RESULTS_NAME.format(
                 definition=definition, mode=mode)
             entries = {}
@@ -862,8 +1208,9 @@ def run_full_epoch_batch(subjects=None, definitions=None, modes=None, force=Fals
           f"{paths.full_epoch.relative_to(paths.root)}")
     subjects = (list_subjects(paths) if subjects is None
                 else [subjects] if isinstance(subjects, str) else list(subjects))
-    definitions = list(definitions or DEFINITIONS)
-    modes = list(modes or MODES)
+    definitions = as_selection(definitions, DEFINITIONS, 'definitions', 'full_epoch_batch')
+    modes = as_selection(modes, DIAGNOSTIC_MODES, 'modes', 'full_epoch_batch',
+                         default=MODES)
 
     results_by_cell = {(d, m): {} for d in definitions for m in modes}
     subject_meta, failures = {}, {}
@@ -929,9 +1276,17 @@ def run_permutation_pass(subjects=None, definition='vote', mode='c2c',
     paths = paths or project_paths(label=label, params_dict=params_dict)
     subjects = (list_subjects(paths) if subjects is None
                 else [subjects] if isinstance(subjects, str) else list(subjects))
-    if 'fold' in DIAGNOSTIC_MODES[mode]:
+    if any(r in _FOLD_RECIPES for r in DIAGNOSTIC_MODES[mode]):
         print(f"  note: '{mode}' uses fold-local centering, which run_permutation_test "
               f"does not reproduce; permuting the pooled equivalent instead.")
+
+    # run_permutation_test cannot reproduce fold-local centering, so the fold
+    # recipes permute their pooled equivalent (warned about just above). Resolved
+    # BEFORE the variants are chosen, since the substitution changes which ones
+    # have to be loaded.
+    train_recipe, test_recipe = (_POOLED.get(r, r) for r in DIAGNOSTIC_MODES[mode])
+    variants = variants_for_recipes((train_recipe, test_recipe),
+                                    _RECIPE_SOURCE_VARIANTS)
 
     out = {}
     with _batch_backend():
@@ -939,19 +1294,24 @@ def run_permutation_pass(subjects=None, definition='vote', mode='c2c',
             print(f"\n[{i}/{len(subjects)}] {subject} - {n_permutations} permutations")
             try:
                 epochs_by_variant, events, params_by_variant, _ = _prepare_subject(
-                    subject, params_dict, paths, False, seed, balance_trigger_class)
-                params = full_epoch_params(definition, params_by_variant[EPOCH_VARIANTS[0]])
+                    subject, variants, params_dict, paths, False,
+                    seed, balance_trigger_class)
+                params = full_epoch_params(
+                    definition,
+                    params_by_variant[
+                        _RECIPE_PARAM_VARIANTS[DIAGNOSTIC_MODES[mode][0]]])
                 cropped_by_variant = {
                     v: e.copy().crop(params['classifier_window_s'],
                                      params['classifier_window_e'])
                     for v, e in epochs_by_variant.items()}
                 cache = {}
+                groups = _grouping_arrays(epochs_by_variant, events)
                 cropped, _ = _static_source(
-                    DIAGNOSTIC_MODES[mode][0] if DIAGNOSTIC_MODES[mode][0] != 'fold' else 'global',
-                    epochs_by_variant, cropped_by_variant, events[:, 2], cache)
+                    train_recipe, epochs_by_variant, cropped_by_variant,
+                    groups, cache)
                 _, full = _static_source(
-                    DIAGNOSTIC_MODES[mode][1] if DIAGNOSTIC_MODES[mode][1] != 'fold' else 'global',
-                    epochs_by_variant, cropped_by_variant, events[:, 2], cache)
+                    test_recipe, epochs_by_variant, cropped_by_variant,
+                    groups, cache)
                 result = run_permutation_test(
                     full, cropped, params,
                     n_permutations=n_permutations, score_method='majority_vote',

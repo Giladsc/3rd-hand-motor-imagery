@@ -1,5 +1,5 @@
 # Only needed for the deep-learning baselines in src/training.py
-# (ShallowFBCSPNet and the moabb FilterBank pipeline). The preprocessing,
+# (ShallowFBCSPNet) and the fbrk+svm pipeline (moabb FilterBank). The preprocessing,
 # Riemannian decoding, TFR and live-control paths all run without these.
 torch==2.6.0
 braindecode==0.7

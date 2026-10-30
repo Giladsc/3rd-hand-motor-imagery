@@ -46,6 +46,7 @@ from . import subject_ids
 
 # For path manipulation
 import pathlib
+from pathlib import Path
 from os import listdir
 from os.path import isfile, join
 
@@ -185,9 +186,11 @@ def balance_epochs_by_subsampling(epochs, class_to_subsample='Rating'):
     class_counts = {label: len(epochs[label]) for label in all_classes if label != class_to_subsample}
     min_count = min(class_counts.values())
 
+    # .selection holds indices into the original (pre-drop) event list, not
+    # positions in `epochs`; map them back so indexing works after drops.
     selected_indices = []
     for label in all_classes:
-        picks = epochs[label].selection
+        picks = np.searchsorted(epochs.selection, epochs[label].selection)
         if label == class_to_subsample:
             picked = np.random.choice(picks, size=min_count, replace=False)
         else:
@@ -650,14 +653,404 @@ def fix_channel_names_for_subject(raw, subject):
         raw = fix_channel_names(raw)
     return raw
 #%%
-def get_subject_bad_electrodes(subject):
-    """Electrodes to drop for this participant, from the local registry.
+# ---------------------------------------------------------------------------
+# Epoch centering recipes.
+#
+# All three subtract a mean from every epoch; they differ in WHICH mean, and that
+# difference is what decides whether a recipe can be used on an unlabelled trial.
+# EEG_Preprocessing runs once per XDF file, so every mean below is estimated
+# WITHIN ONE RECORDING.
+#
+#   'class'  the mean of all epochs of that epoch's own class (~27 trials/class
+#            /file). LABEL-DEPENDENT: you must already know a trial's class to
+#            centre it, so it cannot be applied to an unlabelled trial at all, and
+#            the class means it removes ARE the between-class differences. The live
+#            loop does not apply it (the mean subtraction in Live_Stream.ipynb is
+#            commented out and the saved mean-* artifact is unused), so a model
+#            trained with this on is served data online that was never centred.
+#            Also removes the per-class evoked response, making everything
+#            downstream induced power. This is the historical default.
+#   'grand'  the mean over ALL epochs in the recording, regardless of class.
+#            LABEL-FREE, and it leaves every pairwise class-mean DIFFERENCE
+#            untouched, which is what makes it deployable. Because this function
+#            runs per file, this is a PER-RECORDING mean: it removes between-session
+#            drift, which is the component the c2c benefit mostly consists of.
+#   'trial'  a per-trial COMMON AVERAGE REFERENCE: every trial is re-referenced to
+#            the mean of its own channels. Named a CenterMode only because it
+#            shares this call site - it is NOT a centering in the 'class' sense
+#            and NOT a leak-free substitute for one:
+#              - it is time-local and trial-local (the trial-wise and pointwise
+#                forms are bit-identical), so it needs no estimation set at all,
+#                uses no labels, and cannot leak - trivially, not cleverly;
+#              - it removes NO evoked response. Every pairwise class-mean
+#                difference survives it, so it is ORTHOGONAL to 'class'.
+#            It exists because apply_montage_and_reference average-references over
+#            the FULL montage and select_electrodes then keeps a subset, leaving a
+#            residual channel mean worth ~32% of the data rms on the kept channels.
+#            It removes ~10% of signal energy (vs ~2.5% for 'class'), so it is
+#            not a no-op - and it costs one rank: the covariances that come out are
+#            singular (31/32 here), so every downstream covariance/CSP estimator
+#            must be shrunk. See the guard in src/training.py.
+#   'none'   no centering.
+#
+# src/windowed_batch.py, src/full_epoch_batch.py and src/session_batch.py measure
+# these against each other: the epoch variants are EPOCH_VARIANTS in
+# src/analysis_common.py, and each of those three modules pairs them into its own
+# <train>2<test> MODES (c2c, c2u, ...).
+# ---------------------------------------------------------------------------
+CENTER_MODES = ('class', 'grand', 'trial', 'none')
 
-    Returns an empty set for a participant with no bad electrodes recorded; a
-    participant missing from the registry raises, because silently keeping every
-    channel would change the montage the classifier is fit on.
+
+def center_epochs(epochs, mode, desired_events):
     """
-    return subject_ids.bad_electrodes(subject)
+    Subtract a mean from every epoch. See CENTER_MODES above for the recipes.
+
+    ``desired_events`` names the classes the 'class' recipe loops over; the other
+    modes ignore it.
+    """
+    if mode not in CENTER_MODES:
+        raise ValueError(f'CenterMode must be one of {CENTER_MODES}, got {mode!r}.')
+
+    if mode == 'none':
+        print('Centering is off - leaving the evoked response in the data.')
+        return epochs
+
+    if mode == 'grand':
+        # subtract_evoked mutates and returns the same object, preserving epoch
+        # count, order, metadata, ch_names and tmin - unlike the 'class' branch
+        # below, which rebuilds an EpochsArray and loses metadata.
+        print('Centering on the grand mean over all epochs (label-free).')
+        return epochs.subtract_evoked()
+
+    if mode == 'trial':
+        print('Re-referencing each trial to its own channel mean (label-free, '
+              'trial-local). Covariances become rank-deficient by one.')
+        # Every channel must be EEG: the reference is a plain mean over axis 1, so a
+        # stray non-EEG channel would be mixed into every EEG one.
+        if len(mne.pick_types(epochs.info, eeg=True)) != len(epochs.ch_names):
+            raise ValueError(
+                "CenterMode 'trial' averages over every channel, so the epochs must "
+                "carry EEG channels only; got "
+                f"{set(epochs.get_channel_types())}.")
+        data = epochs.get_data()
+        # metadata is carried across explicitly - load_or_build_epochs rebuilds any
+        # cache whose epochs have no 'recording' column, and the per-recording
+        # recipes need it.
+        return mne.EpochsArray(data - data.mean(axis=1, keepdims=True), epochs.info,
+                               events=epochs.events, event_id=epochs.event_id,
+                               tmin=epochs.tmin, metadata=epochs.metadata,
+                               verbose='error')
+
+    centered_data_list = []
+    events_list = []
+    # Loop through each event ID
+    for idx, event_id in enumerate(desired_events):
+        print(event_id)
+        # Extract epochs for the current event
+        event_epochs = epochs[event_id]
+        event_data = event_epochs.get_data()
+
+        # Calculate the mean across epochs for the current event
+        mean_across_event_epochs = event_data.mean(axis=0)
+
+        # Subtract the mean from each epoch of the current event
+        centered_event_data = event_data - mean_across_event_epochs
+
+        # Store the centered data
+        centered_data_list.append(centered_event_data)
+
+        # Prepare the events list for the combined EpochsArray
+        events_list.append(event_epochs.events)
+
+    # Concatenate all centered data and events
+    centered_data = np.concatenate(centered_data_list, axis=0)
+    combined_events = np.concatenate(events_list, axis=0)
+
+    # Sort the combined events by original occurrence time to preserve the
+    # temporal sequence - selecting per class above reordered the trials.
+    sort_indices = np.argsort(combined_events[:, 0])
+    combined_events = combined_events[sort_indices]
+    centered_data = centered_data[sort_indices]
+
+    return mne.EpochsArray(centered_data, epochs.info, events=combined_events,
+                           event_id=epochs.event_id, tmin=epochs.tmin)
+
+
+def _effective_center_mode(params_dict):
+    """
+    The centering recipe a params dict actually asks for.
+
+    ``CenterByClass`` is the master switch (it predates ``CenterMode`` and every
+    existing caller and cache still speaks it), ``CenterMode`` picks the recipe.
+    Factored out so the precedence between the two keys is written down once.
+    """
+    if not params_dict.get('CenterByClass', True):
+        return 'none'
+    return params_dict.get('CenterMode', 'class')
+#%%
+BAD_CHANNELS_CONFIG = 'bad_channels.json'
+
+# Whether the hand-written bad-electrode lists (local registry) still feed runs. OFF: a reproducible
+# channel set has to come from a rule applied to the data, not from curation. Turn it on to
+# reproduce any result computed before 2026-09-18.
+USE_MANUAL_BAD_ELECTRODES = False
+
+
+def load_reviewed_bad_channels(config_path=None):
+    """
+    ``{subject: {channels}}`` from the ACCEPTED entries of ``configs/bad_channels.json``.
+
+    Written by ``src/bad_channels.py``, which runs published detectors over the cohort.
+    Two acceptance policies, recorded in the file's ``_policy`` block so that what was
+    used is part of the artifact rather than of someone's memory:
+
+      accept='auto'    every subject's list is used as the detector produced it. The
+                       decision rule IS the authority - which is what makes the channel
+                       set reproducible from this file plus the pinned versions.
+      accept='review'  only entries a human set ``reviewed: true`` on (the default when
+                       no policy block is present, i.e. the conservative reading).
+
+    The path is derived from this file's location, not the working directory, so it
+    resolves the same from a notebook and from the repo root (as ``project_paths`` does).
+    """
+    path = (Path(config_path) if config_path
+            else Path(__file__).resolve().parent.parent / 'configs' / BAD_CHANNELS_CONFIG)
+    if not path.exists():
+        return {}
+    try:
+        blob = json.loads(path.read_text())
+    except (OSError, ValueError) as err:
+        print(f'  !! could not read {path.name} ({err}); falling back to the hand-written '
+              f'list only')
+        return {}
+    policy = blob.get('_policy') or {}
+    auto = policy.get('accept') == 'auto'
+    return {subject: set(entry.get('bads') or [])
+            for subject, entry in blob.items()
+            if not subject.startswith('_') and entry.get('bads')
+            and (auto or entry.get('reviewed'))}
+
+
+
+#%%
+# ============================================================
+# Annotating what ICA must not be fitted on
+# ============================================================
+
+BREAK_MARKERS = ('Long Break', 'LongRest')   # the label the paradigm writes at a rest block
+BREAK_DESCRIPTION = 'BAD_break'
+TRANSIENT_DESCRIPTION = 'BAD_transient'
+
+
+def annotate_long_breaks(raw, epoch_tmin, epoch_tmax, edge_margin_s,
+                         markers=BREAK_MARKERS, description=BREAK_DESCRIPTION):
+    """
+    Annotate each long break, from its marker to the next event, as ``BAD_break``.
+
+    21-36% of a recording here lies outside any epoch window, in blocks of 51-174 s, and that is
+    where the subject stretches and moves. Annotating it keeps it out of the ICA fit and out of
+    pass-2 channel detection without cutting the recording: splicing the Raw would put a filter
+    discontinuity at every join.
+
+    THE MARGINS ARE LOAD-BEARING. The span starts ``edge_margin_s`` after the marker and stops
+    ``edge_margin_s`` plus the next epoch's pre-cue window before the next event, so that
+    (a) it never overlaps a trial, and (b) because the ICA copy is filtered with
+    ``skip_by_annotation``, the filter's edge region falls inside the break rather than inside
+    task data. Callers derive ``edge_margin_s`` from the filter length MNE reports, not from a
+    guess - see ``filter_edge_seconds``.
+
+    Returns ``(annotations, n_breaks)``; nothing is applied to ``raw``.
+    """
+    onsets, descriptions = np.array(raw.annotations.onset), np.array(raw.annotations.description)
+    order = np.argsort(onsets)
+    onsets, descriptions = onsets[order], descriptions[order]
+    is_break = np.isin(descriptions, markers)
+
+    starts, durations = [], []
+    for index in np.flatnonzero(is_break):
+        start = onsets[index] + edge_margin_s
+        later = onsets[index + 1:][~is_break[index + 1:]] if index + 1 < len(onsets) else []
+        # stop before the NEXT event's epoch, not before the event itself
+        stop = (later[0] + epoch_tmin - edge_margin_s) if len(later) else raw.times[-1]
+        if stop - start <= 0:
+            continue
+        starts.append(start)
+        durations.append(stop - start)
+    annotations = mne.Annotations(starts, durations, [description] * len(starts),
+                                  orig_time=raw.annotations.orig_time)
+    return annotations, len(starts)
+
+
+def filter_edge_seconds(raw, l_freq, h_freq=None):
+    """
+    How long one filter edge is, in seconds, for the filter the caller is about to apply.
+
+    Asked of MNE rather than assumed: the 1 Hz high-pass dominates, and its transition band -
+    hence its impulse response - is what decides how far ringing from a break reaches into
+    neighbouring data. Used to size the break margins.
+    """
+    from mne.filter import create_filter
+    kernel = create_filter(None, raw.info['sfreq'], l_freq, h_freq, method='fir', verbose='error')
+    return (len(kernel) - 1) / 2.0 / raw.info['sfreq']
+
+
+def annotate_muscle_bursts(raw, threshold=6.0, band=(110.0, 140.0), smooth_s=0.2,
+                           min_length_good=0.2, description=TRANSIENT_DESCRIPTION):
+    """
+    Annotate EMG bursts from high-frequency power, as ``annotate_muscle_zscore`` does.
+
+    WHY NOT MNE'S. ``mne.preprocessing.annotate_muscle_zscore`` is broken for EEG in MNE 1.6.1:
+    for any non-MEG ``ch_type`` it calls ``raw.pick(meg=False, eeg=True)``, and ``Raw.pick`` in
+    1.6 takes no such keywords (those belong to ``pick_types``), so it raises ``TypeError``. The
+    algorithm is short enough to state outright, which also lets the score be robust.
+
+    Same shape as MNE's: band-pass to the EMG band, take the Hilbert envelope, average across
+    channels, smooth, standardise, threshold. The standardisation here uses median/MAD rather
+    than mean/SD, so one enormous burst cannot inflate the scale that is supposed to detect it.
+
+    Run this BEFORE any low-pass: the default band is 110-140 Hz, which a 100 Hz low-pass would
+    have removed entirely - the detector would then find nothing and quietly pass everything.
+
+    Returns ``(annotations, fraction_annotated)``; nothing is applied to ``raw``.
+    """
+    from scipy.signal import hilbert
+
+    nyquist = raw.info['sfreq'] / 2.0
+    if band[1] >= nyquist:
+        raise ValueError(f"muscle band {band} needs sfreq > {2 * band[1]} Hz, got "
+                         f"{raw.info['sfreq']}")
+    filtered = raw.copy().pick('eeg', verbose='error').filter(
+        band[0], band[1], fir_design='firwin', verbose='error')
+    envelope = np.abs(hilbert(filtered.get_data(), axis=-1)).mean(axis=0)
+
+    window = max(1, int(round(smooth_s * raw.info['sfreq'])))
+    envelope = np.convolve(envelope, np.ones(window) / window, mode='same')
+    centre = np.median(envelope)
+    scale = 1.4826 * np.median(np.abs(envelope - centre))
+    if not scale > 0:
+        return mne.Annotations([], [], [], orig_time=raw.annotations.orig_time), 0.0
+    flagged = ((envelope - centre) / scale) > threshold
+
+    # merge spans separated by less than min_length_good, as MNE does: a burst that flickers
+    # under the threshold for 50 ms is one burst, not three
+    starts, durations, sfreq = [], [], raw.info['sfreq']
+    edges = np.flatnonzero(np.diff(np.r_[False, flagged, False]))
+    for start, stop in zip(edges[::2], edges[1::2]):
+        onset, offset = start / sfreq, stop / sfreq
+        if starts and onset - (starts[-1] + durations[-1]) < min_length_good:
+            durations[-1] = offset - starts[-1]
+        else:
+            starts.append(onset)
+            durations.append(offset - onset)
+    annotations = mne.Annotations(np.array(starts) + raw.first_time, durations,
+                                  [description] * len(starts),
+                                  orig_time=raw.annotations.orig_time)
+    covered = float(np.sum(durations))
+    return annotations, covered / raw.times[-1] if raw.times[-1] else 0.0
+
+
+def annotate_gross_transients(raw, peak=None, flat=None, bad_percent=5.0,
+                              muscle_threshold=None, description=TRANSIENT_DESCRIPTION):
+    """
+    Annotate gross transient segments, and report channels that breach persistently.
+
+    ``annotate_amplitude`` returns TWO things and both matter: spans, and the names of channels
+    that exceeded the criterion for more than ``bad_percent`` of the recording - those come back
+    as channel names INSTEAD of as annotations. Neither output is applied to ``raw`` by MNE, and
+    neither is applied here: the channel names are returned for the caller to feed into the
+    evidence table as an amplitude-persistence criterion (suspect alone, bad with support), not
+    silently promoted to bad and not silently dropped.
+
+    Note ``annotate_amplitude`` thresholds the difference between CONSECUTIVE samples, so it
+    catches the edges of a DC shift rather than its sustained middle. ``annotate_muscle_zscore``
+    adds the EMG bursts, which is the other thing that derails an ICA fit.
+
+    Returns ``(annotations, persistent_bads, fraction_annotated)``.
+    """
+    annotations = mne.Annotations([], [], [], orig_time=raw.annotations.orig_time)
+    persistent = []
+    if peak is not None or flat is not None:
+        amplitude_annotations, persistent = mne.preprocessing.annotate_amplitude(
+            raw, peak=peak, flat=flat, bad_percent=bad_percent, picks='eeg', verbose='error')
+        amplitude_annotations.rename({d: description for d in
+                                      set(amplitude_annotations.description)})
+        annotations += amplitude_annotations
+    if muscle_threshold is not None:
+        # our own, because MNE 1.6.1's annotate_muscle_zscore raises on EEG - see
+        # annotate_muscle_bursts
+        muscle_annotations, _ = annotate_muscle_bursts(
+            raw, threshold=muscle_threshold, description=description)
+        annotations += muscle_annotations
+    covered = float(sum(annotations.duration))
+    return annotations, sorted(persistent), covered / raw.times[-1] if raw.times[-1] else 0.0
+
+
+def assert_breaks_clear_of_epochs(raw, events, epoch_tmin, epoch_tmax,
+                                  description=BREAK_DESCRIPTION):
+    """
+    Raise if any ``BAD_break`` overlaps an epoch window.
+
+    The break margins are what keep the filter's edge region out of task data; if one has been
+    mis-sized, the symptom is a trial silently sitting inside a span the filter skipped. Cheap
+    to assert, invisible otherwise.
+    """
+    sfreq = raw.info['sfreq']
+    spans = [(onset, onset + duration)
+             for onset, duration, desc in zip(raw.annotations.onset, raw.annotations.duration,
+                                              raw.annotations.description)
+             if desc == description]
+    starts = events[:, 0] / sfreq - raw.first_time
+    overlaps = [(float(t), span) for t in starts
+                for span in spans if span[0] < t + epoch_tmax and t + epoch_tmin < span[1]]
+    if overlaps:
+        raise RuntimeError(
+            f"{len(overlaps)} epoch window(s) overlap a {description} span, e.g. cue at "
+            f"{overlaps[0][0]:.1f}s inside {overlaps[0][1]}. The break margins are wrong; "
+            f"widening them must not eat into the next trial.")
+    return len(spans)
+
+
+
+def get_subject_bad_electrodes(subject, source='default'):
+    """
+    The subject's bad electrodes.
+
+    ``source='default'`` is the current rule: the detected, reviewed list from
+    ``configs/bad_channels.json``, plus the hand-written list from the local registry
+    when USE_MANUAL_BAD_ELECTRODES is on. ``source='manual'`` returns the hand-written
+    list ALONE - what the real-time sessions used - so a run can reproduce the online
+    decoder's channel set.
+
+    The hand-written lists are per-participant acquisition notes, so they live with the
+    other identifying facts in ``configs/subjects.local.json`` (see src/subject_ids.py)
+    rather than in this file. A participant missing from the registry raises, because
+    silently keeping every channel would change the montage the classifier is fit on.
+    """
+    if source not in ('default', 'manual'):
+        raise ValueError(f"source must be 'default' or 'manual', got {source!r}")
+    hand_written = subject_ids.bad_electrodes(subject)
+    if source == 'manual':
+        print(f'bad electrodes for {subject}: {sorted(hand_written) or "none"} '
+              f'(hand-written list only, as online)')
+        return hand_written
+    # USE_MANUAL_BAD_ELECTRODES is OFF: the hand-written lists are one person's judgement
+    # about recordings, which nothing can reproduce from the data, and they covered 16 of
+    # 20 subjects unevenly. The detected list comes from published detectors with recorded
+    # parameters, so a channel set can be regenerated from the raw files alone. The
+    # hand-written lists stay in the registry as the record of what ran online.
+    manual = hand_written if USE_MANUAL_BAD_ELECTRODES else set()
+    detected = load_reviewed_bad_channels().get(subject, set())
+    subject_bad_electrodes = manual | detected
+    if manual and detected:
+        print(f'bad electrodes for {subject}: {len(manual)} hand-written + '
+              f'{len(detected - manual)} newly detected -> {sorted(subject_bad_electrodes)}')
+    elif detected:
+        print(f'bad electrodes for {subject}: {sorted(detected)} (detected, reviewed)')
+    elif manual:
+        print(f'bad electrodes for {subject}: {sorted(manual)} (hand-written)')
+    else:
+        print('note that no bad electrodes were defined for the current subject:', subject)
+    return subject_bad_electrodes
 #%%
 # ---------------------------------------------------------------------------
 # Montage + online-reference reconstruction.
@@ -687,7 +1080,53 @@ def load_montage(current_path, ref_channel=REF_CHANNEL_NAME):
     return montage
 
 
-def apply_montage_and_reference(inst, montage, params_dict, ref_channel=REF_CHANNEL_NAME):
+_ICA_BY_PATH = {}
+
+
+def _apply_continuous_ica(inst, params_dict, bad_electrodes):
+    """
+    Apply the TFR pipeline's continuous ICA (params_dict['ica_file'], set by
+    analysis_common.subject_params) to one recording, in the order it was fitted in.
+
+    That ICA was fitted on data average-referenced over the good channels with the bad
+    set REMOVED, so: mark exactly that set bad, reference over the rest, then remove the
+    components in params_dict['ica_exclude']. apply_montage_and_reference then
+    interpolates the bads and references again, as tfr_batch.prepare_subject_continuous
+    does. Every step is spatial and linear, so doing it before the (per-channel,
+    time-invariant) filters is the same as doing it after.
+
+    The exclusions are set on a COPY: ICA.apply(exclude=...) takes the union with the
+    fitted object's own ``exclude``, which holds the 0.80 list - passing a shorter list
+    would silently still remove everything on it.
+    """
+    from mne.preprocessing import read_ica
+    path = params_dict['ica_file']
+    if path not in _ICA_BY_PATH:
+        _ICA_BY_PATH[path] = read_ica(path, verbose='error')
+    ica = _ICA_BY_PATH[path].copy()
+    ica.exclude = [int(i) for i in params_dict['ica_exclude']]
+
+    eeg = [inst.ch_names[i] for i in mne.pick_types(inst.info, eeg=True, exclude=[])]
+    outside = set(eeg) - set(ica.ch_names)
+    missing = set(ica.ch_names) - set(eeg)
+    if missing or outside != set(bad_electrodes) & set(eeg):
+        raise ValueError(f"ICA channel space mismatch: the fit lacks {sorted(outside)}, the data "
+                         f"lacks {sorted(missing)}, bad_electrodes is {sorted(bad_electrodes)}")
+    inst.info['bads'] = sorted(outside)
+    inst.set_eeg_reference('average', verbose='error')        # over the ICA's channels
+    picked = [inst.ch_names[i] for i in mne.pick_types(
+        inst.info, meg=False, include=ica.ch_names, exclude='bads')]
+    if picked != list(ica.ch_names):
+        raise ValueError("channel ORDER differs from the ICA's: ICA.apply would unmix the "
+                         "wrong rows")
+    print(f'applying continuous ICA: {len(ica.exclude)} of {ica.n_components_} components '
+          f'removed; bad set {sorted(outside) or "none"}')
+    ica.apply(inst, verbose='error')
+    return inst
+
+
+def apply_montage_and_reference(inst, montage, params_dict, ref_channel=REF_CHANNEL_NAME,
+                                defer_avg_ref=False):
     """Set the montage, optionally rebuild the online reference, drop bads, average-reference.
 
     Enabled with params_dict['AddRefChannel'] = True (default False, i.e. the
@@ -712,7 +1151,9 @@ def apply_montage_and_reference(inst, montage, params_dict, ref_channel=REF_CHAN
        "Zero or infinite position found in chs". It also refuses to run at all
        once an average-reference projection is active.
     2. set_montage, which gives the new channel its real position.
-    3. Drop bad electrodes, so they cannot contaminate the average.
+    3. Deal with the bad electrodes, so they cannot contaminate the average: drop them,
+       or, with params_dict['InterpolateBads'] = True, replace them by spherical-spline
+       interpolation from their neighbours and keep the channel set intact.
     4. Average reference. This is per-time-sample and purely spatial, so the
        result is bit-identical whether computed over a whole recording or a
        55-sample live chunk - which is what lets the live loop match training
@@ -728,9 +1169,20 @@ def apply_montage_and_reference(inst, montage, params_dict, ref_channel=REF_CHAN
     montage : DigMontage
         As returned by load_montage (i.e. with ref_channel present).
     params_dict : dict
-        Reads 'AddRefChannel' (default False), 'bad_electrodes', 'PerformAvgRef'.
+        Reads 'AddRefChannel' (default False), 'bad_electrodes', 'PerformAvgRef' and
+        'InterpolateBads' (default False).
     ref_channel : str
         Name of the online reference to reconstruct.
+    defer_avg_ref : bool
+        The caller average-references LATER, so ``PerformAvgRef=False`` here is deliberate
+        rather than the mistake the guard normally catches. Only tfr_batch._build_raw_base
+        sets it: that pipeline keeps an un-referenced ``raw_base`` so a channel promoted to
+        bad by pass 2 can be excluded from a reference computed for the first time in
+        ``_reference_and_split``, instead of having already leaked into every other channel
+        at -1/N. Until that reference runs the reconstructed channel really is all-zeros -
+        harmless here, because the annotation steps in between are invariant to it (the
+        muscle z-score averages the envelope across channels then standardises, so a flat
+        channel cancels, and annotate_amplitude is called with peak only, never flat).
 
     Returns
     -------
@@ -738,20 +1190,28 @@ def apply_montage_and_reference(inst, montage, params_dict, ref_channel=REF_CHAN
         The same (mutated) object, with ref_channel appended last if enabled.
     elecs_to_drop : set of str
         Bad electrodes that were actually present and dropped. Callers need this
-        to build the pick list - see select_electrodes.
+        to build the pick list - see select_electrodes. EMPTY when InterpolateBads is
+        on, because nothing was removed.
     """
     bad_electrodes = set(params_dict.get('bad_electrodes') or [])
     add_ref = params_dict.get('AddRefChannel', False)
 
-    if add_ref and not params_dict['PerformAvgRef']:
+    if add_ref and not params_dict['PerformAvgRef'] and not defer_avg_ref:
         raise ValueError(
             "AddRefChannel=True requires PerformAvgRef=True: without average "
-            f"referencing the reconstructed {ref_channel} stays all-zeros.")
+            f"referencing the reconstructed {ref_channel} stays all-zeros. Pass "
+            f"defer_avg_ref=True if the caller references later.")
 
     if add_ref:
         if ref_channel in bad_electrodes:
             print(f'AddRefChannel is on but {ref_channel} is listed in bad_electrodes '
                   f'- not reconstructing it.')
+            if params_dict.get('InterpolateBads'):
+                # It is not in the data, so there is nothing to interpolate FROM, and
+                # select_electrodes will drop it from the picks: this subject ends up one
+                # channel short of the others despite InterpolateBads being on.
+                print(f'  !! InterpolateBads cannot recover {ref_channel} either - this '
+                      f'subject will have one channel fewer than the rest.')
         elif ref_channel in inst.ch_names:
             #keep this idempotent: EEG_Preprocessing mutates the caller's raw in
             #place, so re-running a cell must not raise.
@@ -761,12 +1221,39 @@ def apply_montage_and_reference(inst, montage, params_dict, ref_channel=REF_CHAN
 
     inst.set_montage(montage, match_case=True, match_alias=False, on_missing='raise', verbose=None)
 
+    if params_dict.get('ApplyICA'):
+        inst = _apply_continuous_ica(inst, params_dict, bad_electrodes)
+
     print('\n###########################################################')
-    print('removing subject specific bad electrodes from the raw data')
-    elecs_to_drop = set(inst.info['ch_names']).intersection(bad_electrodes)
-    if len(elecs_to_drop) > 0:
-        inst.drop_channels(list(elecs_to_drop))
-    inst.drop_channels(inst.info['bads'])
+    present_bads = set(inst.info['ch_names']).intersection(bad_electrodes)
+    if params_dict.get('InterpolateBads'):
+        # Interpolate rather than drop, so every subject keeps the SAME channel set: a
+        # dropped electrode otherwise shrinks that subject's feature space (30-35
+        # channels across this cohort) and makes per-subject models incomparable.
+        # Between set_montage and the average reference on purpose: spherical splines
+        # need the positions, and a bad channel must not reach the average.
+        #
+        # An interpolated channel is a linear combination of its neighbours, so it adds
+        # no information and costs one covariance rank per channel. Every pipeline here
+        # estimates covariance with OAS shrinkage, which stays positive definite; an
+        # unshrunk estimator would not.
+        print('interpolating subject specific bad electrodes (InterpolateBads is on)')
+        to_interpolate = sorted(present_bads | set(inst.info['bads']))
+        if to_interpolate:
+            inst.info['bads'] = to_interpolate
+            print(f'  {len(to_interpolate)} channel(s): {", ".join(to_interpolate)}')
+            inst.interpolate_bads(reset_bads=True, mode='accurate')
+        else:
+            print('  none listed for this subject - nothing to interpolate')
+        # Nothing was removed, so the pick list must NOT be narrowed: returning the
+        # names here is what would drop them again in select_electrodes.
+        elecs_to_drop = set()
+    else:
+        print('removing subject specific bad electrodes from the raw data')
+        elecs_to_drop = present_bads
+        if len(elecs_to_drop) > 0:
+            inst.drop_channels(list(elecs_to_drop))
+        inst.drop_channels(inst.info['bads'])
 
     if (params_dict['PerformAvgRef']):
         inst.set_eeg_reference(ref_channels="average")
@@ -792,6 +1279,344 @@ def select_electrodes(inst, params_dict, elecs_to_drop, ref_channel=REF_CHANNEL_
               f'(AddRefChannel off?) - excluding it from the picks.')
         selected_elecs = [elec for elec in selected_elecs if elec != ref_channel]
     return selected_elecs
+#%%
+# ---------------------------------------------------------------------------
+# Artifact Subspace Reconstruction, the optional step before ICA.
+# ---------------------------------------------------------------------------
+# asrpy 0.0.8 documents a 'riemann' variant but does not implement it: ASR.__init__
+# overwrites self.method with "euclid" whatever you pass, and no code downstream of
+# that reads the attribute, so the two settings produce bit-identical output with no
+# warning. Accepting 'riemann' here would therefore be exactly the silent no-op this
+# repo turns into an error everywhere else - so only the variant that actually runs
+# is allowed, and asking for the other one raises.
+#
+# What it would mean: ASR thresholds come from an average of block covariances and a
+# decomposition of each window's covariance. Euclidean ASR treats those as flat
+# vectors (geometric_median of the flattened matrices, then linalg.eigh). Riemannian
+# ASR (Blum et al. 2019) treats them as SPD matrices on a curved manifold, replacing
+# the mean with pyriemann's mean_covariance(metric='riemann') and the eigenvectors
+# with principal geodesic analysis; asrpy leaves both as comments at the exact call
+# sites. It is reported to be more robust when the CALIBRATION data is itself
+# contaminated - the regime these recordings are in, where clean_windows keeps only
+# ~a third of the samples - so it is worth wanting. meegkit.asr implements it if that
+# becomes the reason to switch backends.
+ASR_BACKENDS = ('asrpy', 'meegkit')
+ASR_METHODS = ('euclid', 'riemann')
+
+# Which backend can actually run which method. asrpy documents a 'riemann' mode but
+# does not implement it - its ASR.__init__ overwrites self.method with "euclid"
+# whatever you pass, nothing downstream reads the attribute, and the two settings
+# produce bit-identical output with no warning. So riemann is routed to meegkit,
+# and asking asrpy for it raises instead of silently doing euclid.
+ASR_METHOD_BACKENDS = {'euclid': ('asrpy', 'meegkit'), 'riemann': ('meegkit',)}
+
+# Covariance estimator for the meegkit backend, passed through to its block
+# covariance step. 'lwf' (Ledoit-Wolf shrinkage) is the default rather than
+# meegkit's own 'scm' because RIEMANN CANNOT RUN ON 'scm' HERE: the average
+# reference costs one rank, so the block covariances are singular - measured on
+# S03, 30 of 50 blocks have a non-positive eigenvalue (min -1.06e-23, condition
+# number 6e16) - and the riemannian mean needs a matrix logarithm, which is only
+# defined for strictly positive definite input. meegkit stops with "Matrices must
+# be positive definite. Add regularization to avoid this error." Shrinkage
+# regularises them back to SPD. Euclidean ASR is unaffected either way.
+ASR_ESTIMATORS = ('scm', 'lwf', 'oas', 'mcd')
+
+# Budget for the largest intermediate array inside asrpy's asr_process, which holds
+# a moving covariance of shape (samples per split, n_channels ** 2) in float64. Its
+# own mem_splits default of 3 sizes that from nothing at all: on a 64-channel,
+# half-hour recording it asks for ~10 GB and the call dies with MemoryError before
+# it has cleaned anything. Splitting is not an approximation - asr_process carries
+# its filter state, covariance and mixing matrix across the split boundaries - so
+# this trades only a little speed. 512 MB leaves room for the two or three copies
+# of that array numpy makes en route. meegkit chunks internally and needs none of it.
+ASR_SPLIT_BYTES = 512 * 1024 ** 2
+
+# A channel this many times louder than the median one is called out before ASR
+# runs. Not a rejection threshold - nothing is dropped - just the point past which
+# a channel is loud enough to drive ASR's calibration for the whole montage.
+ASR_LOUD_CHANNEL_RATIO = 5
+
+
+def _import_asr(backend):
+    """Import an ASR backend on demand, with an actionable message when it is missing.
+
+    Imported here rather than at module scope so that this module - and hence the
+    whole package - still imports in an environment without either backend, which
+    is every environment while 'PerformAsr' is off (the default).
+
+    A note on versions, because it is not a free choice: the meegkit backend must be
+    **0.1.7**. From 0.1.9 meegkit requires pyriemann >= 0.7, and 0.2.0 requires
+    >= 0.12 - and pyriemann 0.12 calls ndarray.mT, which exists only in numpy >= 2.0.
+    This environment is pinned to numpy 1.26 for mne 1.6.1, so installing that chain
+    breaks the classifier stack outright (Covariances(estimator='oas') dies with
+    "'numpy.ndarray' object has no attribute 'mT'"). 0.1.7 is the last release that
+    talks to pyriemann 0.3, which is what the TS+FGDA pipeline is built on:
+
+        python -m pip install "meegkit==0.1.7" pymanopt
+    """
+    if backend == 'asrpy':
+        try:
+            import asrpy
+        except ImportError as err:
+            raise ImportError(
+                "PerformAsr is on but asrpy is not installed. Install it into the "
+                "kernel's environment:\n"
+                "    python -m pip install asrpy") from err
+        return asrpy
+    if backend == 'meegkit':
+        try:
+            from meegkit.asr import ASR as MeegkitASR
+        except ImportError as err:
+            raise ImportError(
+                "asr_backend='meegkit' needs meegkit and pymanopt. Pin the version - "
+                "newer ones force a pyriemann upgrade this environment cannot take "
+                "(see _import_asr):\n"
+                '    python -m pip install "meegkit==0.1.7" pymanopt') from err
+        return MeegkitASR
+    raise ValueError(f"asr_backend must be one of {ASR_BACKENDS}, got {backend!r}.")
+
+
+def _asr_with_asrpy(raw, params_dict, eeg_picks, n_times):
+    """Run asrpy's euclidean ASR. Returns (cleaned raw, calibration sample mask)."""
+    asrpy = _import_asr('asrpy')
+    n_channels = len(eeg_picks)
+    samples_per_split = max(1, int(ASR_SPLIT_BYTES / (n_channels ** 2 * 8)))
+    mem_splits = max(1, int(np.ceil(n_times / samples_per_split)))
+
+    asr = asrpy.ASR(sfreq=raw.info['sfreq'],
+                    cutoff=params_dict.get('asr_cutoff', 20),
+                    max_bad_chans=params_dict.get('asr_max_bad_chans', 0.1),
+                    method='euclid')
+    # return_clean_window hands back which samples the calibration considered clean.
+    # It costs nothing extra - fit computes the mask either way - and it is what makes
+    # the report below meaningful.
+    _, sample_mask = asr.fit(raw, return_clean_window=True)
+    # returns a copy (apply_function on raw.copy()), so the input is left alone
+    return asr.transform(raw, mem_splits=mem_splits), sample_mask
+
+
+def _asr_with_meegkit(raw, params_dict, eeg_picks, before):
+    """Run meegkit's ASR, which is the one that implements the riemannian variant.
+
+    meegkit works on plain arrays, so the cleaned data is written back through
+    ``apply_function`` on a copy - the same route asrpy takes internally, which
+    keeps info and annotations intact.
+    """
+    MeegkitASR = _import_asr('meegkit')
+    method = params_dict.get('asr_method', 'euclid')
+    asr = MeegkitASR(sfreq=raw.info['sfreq'],
+                     cutoff=params_dict.get('asr_cutoff', 20),
+                     method=method,
+                     estimator=params_dict.get('asr_estimator', 'lwf'))
+    # max_bad_chans is hard-coded to 0.3 in meegkit 0.1.7's __init__ and read off the
+    # instance by fit(), so honouring the parameter means setting it here. Without
+    # this the key would quietly mean nothing on this backend.
+    asr.max_bad_chans = params_dict.get('asr_max_bad_chans', 0.1)
+    # meegkit downgrades riemann -> euclid with a logging.warning (not a Python
+    # warning, so it is easy to miss) when pyriemann is absent. Catch that here
+    # rather than let a run be labelled riemann when it was not.
+    if asr.method != method:
+        raise RuntimeError(
+            f"meegkit silently changed the ASR method from {method!r} to "
+            f"{asr.method!r} - pyriemann is probably not importable.")
+
+    clean, sample_mask = asr.fit(before)
+    cleaned_data = asr.transform(before)
+    cleaned = raw.copy()
+    cleaned.apply_function(lambda _: cleaned_data, picks=eeg_picks,
+                           channel_wise=False)
+    return cleaned, sample_mask
+
+
+def apply_asr(raw, params_dict):
+    """Optionally clean transient artifacts out of continuous data with ASR.
+
+    Does nothing unless params_dict['PerformAsr'] is True. While it is off - the
+    default - this is a pure no-op returning the caller's own object, so every
+    result predating this function is reproduced exactly.
+
+    ASR calibrates on the quiet stretches of THIS recording (the backend's own
+    clean-window search finds them), builds a covariance of what clean data looks
+    like, then slides over the data reconstructing any subspace whose variance
+    exceeds 'asr_cutoff' standard deviations of that reference from the remaining
+    channels. Unlike ICA it is local in time: it edits the seconds that are
+    contaminated and leaves the rest alone. Measured on S03_MI1 at the default
+    cutoff of 20: 0.1% of the variance removed from the stretches its calibration
+    called clean, which correlate at 0.999 with the input, against 57% from the
+    rest. That contrast is the thing to check when tuning the cutoff, and it is
+    what the report printed at the end of this function shows.
+
+    BACKENDS AND METHODS
+    --------------------
+    'euclid' is classic ASR (Mullen et al.), available on both backends.
+
+    'riemann' is the Blum et al. 2019 modification and needs asr_backend='meegkit'.
+    Covariance matrices are SPD matrices on a curved manifold, and averaging them as
+    if the space were flat is biased; the riemannian variant replaces the euclidean
+    mean with the geometric one - in BOTH the calibration and the per-window
+    processing step - which is reported to be more robust when the calibration data
+    is itself contaminated. That is this cohort's regime: clean_windows keeps only
+    about a third of these recordings.
+
+    BUT MEASURE BEFORE YOU TRUST IT. meegkit marks its riemannian eigenstep
+    (nonlinear_eigenspace, a pymanopt trust-region solve on a Grassmann manifold)
+    with a TODO upstream, and it shows. On S03_MI1, 5 minutes, cutoff 20 vs 40 vs 100
+    produce identical output: 100% of samples rewritten, 25% of variance removed
+    overall and 34% removed from the samples its own calibration called clean. A
+    cutoff of 100 SD should be nearly a no-op. The threshold is reaching the backend
+    (meegkit's euclid does differ between cutoff 5 and 20), so this is the riemannian
+    path itself, not the plumbing. For contrast, asrpy euclid at cutoff 100 alters
+    8.3% of samples and removes 0.0% on the clean stretches - which is what a
+    correctly thresholded ASR looks like. Riemann is available here so it can be
+    tried and measured; it is not a drop-in improvement.
+
+    'riemann' also requires a regularising asr_estimator ('lwf' by default) - see
+    ASR_ESTIMATORS for why 'scm' cannot work on average-referenced data.
+
+    WHERE THIS SITS IN THE CHAIN, and why it is here and nowhere else:
+
+    * AFTER the 1-100 Hz high-pass and the 50 Hz notch. ASR's calibration is a
+      variance estimate, so on unfiltered data the drift dominates it and the
+      thresholds describe the drift rather than the artifacts.
+    * BEFORE the analysis band-pass, so the statistics are computed on broadband
+      data whatever band the caller ends up analysing. This is what lets the same
+      'asr_cutoff' mean the same thing in the TFR stack (1-None Hz) and the
+      classifier stack (8-32 Hz).
+    * BEFORE compute_current_source_density, which mixes channels and changes the
+      units the thresholds are in.
+    * BEFORE ICA, which is the point of the exercise: removing the large
+      transients first stops them from dominating the decomposition, so the
+      components left to review are the stationary artifacts ICA is good at.
+
+    Calibration is per call, i.e. per recording, because that is how the callers
+    are structured - EEG_Preprocessing runs once per xdf file. That is the
+    desirable grain anyway: impedance and electrode contact differ between
+    sessions, and a threshold from one session describes the next one poorly.
+
+    COST: asrpy runs at about 0.22 s per second of 64-channel 500 Hz data, measured
+    linearly over 2 and 5 minute segments - ~11 min for one subject's three
+    recordings, roughly 3 hours to rebuild the whole cohort's epoch cache. meegkit
+    is faster for euclid and somewhat slower for riemann.
+
+    Parameters
+    ----------
+    raw : instance of Raw
+        Preloaded, high-pass filtered, EEG channels only. NOT modified.
+    params_dict : dict
+        Reads 'PerformAsr' (default False), 'asr_backend', 'asr_cutoff',
+        'asr_max_bad_chans', 'asr_method', 'asr_estimator'.
+
+    Returns
+    -------
+    raw : instance of Raw
+        The caller's own object when ASR is off; a cleaned copy when it is on.
+    """
+    if not params_dict.get('PerformAsr', False):
+        return raw
+
+    backend = params_dict.get('asr_backend', 'asrpy')
+    method = params_dict.get('asr_method', 'euclid')
+    estimator = params_dict.get('asr_estimator', 'lwf')
+    cutoff = params_dict.get('asr_cutoff', 20)
+    max_bad_chans = params_dict.get('asr_max_bad_chans', 0.1)
+
+    if backend not in ASR_BACKENDS:
+        raise ValueError(f"asr_backend must be one of {ASR_BACKENDS}, got {backend!r}.")
+    if method not in ASR_METHODS:
+        raise ValueError(f"asr_method must be one of {ASR_METHODS}, got {method!r}.")
+    if backend not in ASR_METHOD_BACKENDS[method]:
+        raise ValueError(
+            f"asr_method={method!r} is not available on asr_backend={backend!r}; "
+            f"it needs one of {ASR_METHOD_BACKENDS[method]}. asrpy documents a "
+            f"riemannian mode but hard-codes itself back to euclidean, so allowing "
+            f"this would silently give you euclidean ASR labelled as riemannian.")
+    if estimator not in ASR_ESTIMATORS:
+        raise ValueError(f"asr_estimator must be one of {ASR_ESTIMATORS}, got "
+                         f"{estimator!r}.")
+
+    detail = f", estimator {estimator!r}" if backend == 'meegkit' else ''
+    print('\n###########################################################')
+    print(f'running ASR before ICA ({backend}, method {method!r}{detail}, '
+          f'cutoff {cutoff} SD, max_bad_chans {max_bad_chans})')
+    if method == 'riemann':
+        print("  !! riemannian ASR here does NOT respond to asr_cutoff. Measured on "
+              "S03_MI1, 5 min:")
+        print("     cutoff 20 / 40 / 100 all give the same output - 100% of samples "
+              "rewritten and 34%")
+        print("     of the variance removed from the stretches its own calibration "
+              "called clean (asrpy")
+        print("     euclid removes 0.0-0.1% there). meegkit marks its riemannian "
+              "eigenstep TODO upstream,")
+        print("     which fits. Treat this as an experiment, not a tuned method.")
+    #picked by index, so `before`, `after` and `cleaned_names` are the same
+    #channels in the same order - raw.ch_names is not necessarily eeg-only
+    eeg_picks = mne.pick_types(raw.info, eeg=True)
+    cleaned_names = [raw.ch_names[i] for i in eeg_picks]
+    before = raw.get_data(picks=eeg_picks)
+
+    # A single loud electrode is the one thing that derails this step, and these
+    # pipelines drop no bad channels by design (the TFR/benchmark params set
+    # bad_electrodes empty to keep every subject's montage stackable). After
+    # average referencing, that electrode is present in EVERY channel, so ASR
+    # chases it across the whole montage and clean_windows rejects most of the
+    # recording as uncalibratable. Say so rather than letting it show up as an
+    # unexplained "ASR removed most of the variance".
+    channel_std = before.std(axis=1)
+    loud = [(name, std / np.median(channel_std))
+            for name, std in zip(cleaned_names, channel_std)
+            if std > ASR_LOUD_CHANNEL_RATIO * np.median(channel_std)]
+    if loud:
+        print('  !! ' + ', '.join(f'{name} is {ratio:.0f}x the median channel'
+                                  for name, ratio in loud))
+        print('     ASR calibrates on the montage as given and nothing here drops bad '
+              'electrodes, so')
+        print('     after the average reference this sits in every channel and ASR will '
+              'chase it in all')
+        print('     of them. Consider listing it in bad_electrodes, or expect heavy '
+              'cleaning.')
+
+    if backend == 'asrpy':
+        cleaned, sample_mask = _asr_with_asrpy(raw, params_dict, eeg_picks, raw.n_times)
+    else:
+        cleaned, sample_mask = _asr_with_meegkit(raw, params_dict, eeg_picks, before)
+
+    #both backends rebuild the Raw through apply_function, so info and annotations
+    #come through untouched - but the epoching downstream reads the annotations, and
+    #a silent loss of them would show up as "0 epochs" several steps later rather
+    #than here. Cheap to assert, so assert it.
+    if len(cleaned.annotations) != len(raw.annotations):
+        raise RuntimeError(
+            f"ASR changed the annotation count "
+            f"({len(raw.annotations)} -> {len(cleaned.annotations)}); the events "
+            f"downstream are derived from these.")
+
+    # What ASR actually did. Reported as three numbers rather than one, because on a
+    # recording with a genuinely bad channel the single "variance removed" figure
+    # reads like ASR ate the signal when it did nothing of the sort:
+    #
+    #   overall     dominated by the artifacts, so it tracks how dirty the recording
+    #               is more than how aggressive ASR was
+    #   on clean    the number that says whether ASR stayed off the data it was
+    #               supposed to leave alone. Near zero is correct and expected;
+    #               anything substantial means the cutoff is eating real signal
+    #   altered     what fraction of the recording ASR actually rewrote
+    after = cleaned.get_data(picks=eeg_picks)
+    mask = np.asarray(sample_mask).ravel().astype(bool)
+    variance_removed = 1 - after.var(axis=1) / np.where(
+        before.var(axis=1) == 0, np.nan, before.var(axis=1))
+    scale = np.median(channel_std)
+    altered = (np.abs(before - after).max(axis=0) > 0.1 * scale).mean()
+    report = (f'ASR altered {100 * altered:.1f}% of samples; variance removed '
+              f'{100 * np.nanmean(variance_removed):.1f}% overall')
+    if mask.any() and mask.size == before.shape[1]:
+        on_clean = 1 - after[:, mask].var(axis=1) / np.where(
+            before[:, mask].var(axis=1) == 0, np.nan, before[:, mask].var(axis=1))
+        report += (f', {100 * np.nanmean(on_clean):.1f}% on the '
+                   f'{100 * mask.mean():.0f}% of samples its calibration called clean')
+    print(report)
+    return cleaned
+
+
 #%%
 def raw_EEG_Preprocessing (current_path,raw, params_dict):
 
@@ -819,12 +1644,14 @@ def raw_EEG_Preprocessing (current_path,raw, params_dict):
     if (filter_method == 'iir'):
         notched_Raw = unfiltered_Raw.filter(1,100, method=filter_method, phase='forward', pad=0)
         notched_Raw.notch_filter(50, method=filter_method, phase='forward') 
+        notched_Raw = apply_asr(notched_Raw, params_dict)
         if PerformCsd:
             notched_Raw = mne.preprocessing.compute_current_source_density(notched_Raw) # Perform current source density
         Raw_Filtered = notched_Raw.filter(LowPass, 100, method=filter_method, iir_params = dict(order=4, ftype='butter'),phase='forward',pad=0)
     if (filter_method == 'fir'):
         notched_Raw = unfiltered_Raw.filter(1,None, method=filter_method)  
         notched_Raw.notch_filter(50, method=filter_method) 
+        notched_Raw = apply_asr(notched_Raw, params_dict)
         if PerformCsd:
             notched_Raw = mne.preprocessing.compute_current_source_density(notched_Raw) # Perform current source density
         Raw_Filtered = notched_Raw
@@ -857,12 +1684,14 @@ def EEG_Preprocessing (current_path,raw, params_dict, pick_channels=True):
     if (filter_method == 'iir'):
         notched_Raw = unfiltered_Raw.filter(1, 100, method=filter_method, phase='forward', pad=0)
         notched_Raw.notch_filter(50, method=filter_method, phase='forward') 
+        notched_Raw = apply_asr(notched_Raw, params_dict)
         if PerformCsd:
             notched_Raw = mne.preprocessing.compute_current_source_density(notched_Raw) # Perform current source density
         Raw_Filtered = notched_Raw.filter(LowPass, HighPass, method=filter_method, iir_params = dict(order=4, ftype='butter'),phase='forward',pad=0)
     if (filter_method == 'fir'):
         notched_Raw = unfiltered_Raw.filter(1, 100, method=filter_method)  
         notched_Raw.notch_filter(50, method=filter_method) 
+        notched_Raw = apply_asr(notched_Raw, params_dict)
         if PerformCsd:
             notched_Raw = mne.preprocessing.compute_current_source_density(notched_Raw) # Perform current source density
         Raw_Filtered = notched_Raw.filter(LowPass, HighPass, method=filter_method)
@@ -929,7 +1758,7 @@ def EEG_Preprocessing (current_path,raw, params_dict, pick_channels=True):
             filter_bank_epochs.append(epochs)
         
     
-    epochs = mne.Epochs(Raw_Filtered, events_from_annot, preload = True,baseline= None, tmin=tmin, tmax=tmax, event_id=events_trigger_dict,detrend=0)
+    epochs = mne.Epochs(Raw_Filtered, events_from_annot, preload = True,baseline= (None), tmin=tmin, tmax=tmax, event_id=events_trigger_dict,detrend=0)
     
 
     
@@ -939,63 +1768,16 @@ def EEG_Preprocessing (current_path,raw, params_dict, pick_channels=True):
     #the grand mean is returned to the caller either way:
     mean_across_epochs = epochs.get_data().mean(axis=0)
 
-    #Per-class centering, controlled by params_dict['CenterByClass'] (default True,
-    #i.e. the historical behaviour - so every existing caller is unaffected).
-    #
-    #WHAT IT DOES: subtracts from each epoch the mean of all epochs of that epoch's
-    #own class, computed per recording file (~27 trials/class/file).
-    #
-    #WHY YOU MAY WANT IT OFF: this is a LABEL-DEPENDENT transform - you must already
-    #know a trial's class to centre it - so it cannot be applied to an unlabelled
-    #trial. The live loop (src/live/loop.py) does not apply it, so a model trained
-    #with this on is served data online that was never centred. It
-    #also removes the per-class evoked response, making everything downstream
-    #induced power. src/windowed_batch.py, src/full_epoch_batch.py and
-    #src/session_batch.py measure both settings: the centered/uncentered epoch
-    #variants are EPOCH_VARIANTS in src/analysis_common.py, and each of those three
-    #modules pairs them into its own <train>2<test> MODES (c2c, c2u, ...).
-    if params_dict.get('CenterByClass', True):
-        centered_data_list = []
-        events_list = []
-        # Loop through each event ID
-        for idx,event_id in enumerate(params_dict['desired_events']):
-            print (event_id)
-            # Extract epochs for the current event
-            event_epochs = epochs[event_id]
-            event_data = event_epochs.get_data()
-
-            # Calculate the mean across epochs for the current event
-            mean_across_event_epochs = event_data.mean(axis=0)
-
-            # Subtract the mean from each epoch of the current event
-            centered_event_data = event_data - mean_across_event_epochs
-
-            # Store the centered data
-            centered_data_list.append(centered_event_data)
-
-            # Prepare the events list and event_id_map for the combined EpochsArray
-            events_list.append(event_epochs.events)
-
-        # Concatenate all centered data and events
-        centered_data = np.concatenate(centered_data_list, axis=0)
-        combined_events = np.concatenate(events_list, axis=0)
-
-        # Sort the combined events based on their original occurrence time to preserve the temporal sequence
-        sort_indices = np.argsort(combined_events[:, 0])
-        combined_events = combined_events[sort_indices]
-        centered_data = centered_data[sort_indices]
-
-        # Create a new EpochsArray with the centered data
-        centered_epochs = mne.EpochsArray(centered_data, epochs.info, events=combined_events, event_id=epochs.event_id, tmin=epochs.tmin)
-        epochs = centered_epochs
-    else:
-        print('CenterByClass is off - leaving the per-class evoked response in the data.')
 
     #this section drops electrodes after epoching: but currently we drop all bad electrodes from the raw data
     print('\n###########################################################')
     print('removing bad channels from epochs:')
     curr_elecs_in_epochs_set=set(epochs.info['ch_names'])
-    elecs_to_remove=params_dict['bad_electrodes']
+    # With InterpolateBads on, those channels were interpolated back in
+    # apply_montage_and_reference and are deliberately PRESENT - dropping them here would
+    # undo the interpolation and shrink the channel set after all.
+    elecs_to_remove=(set() if params_dict.get('InterpolateBads')
+                     else params_dict['bad_electrodes'])
     elecs_to_drop=curr_elecs_in_epochs_set.intersection(elecs_to_remove)
 
     if len(elecs_to_drop)>0:
@@ -1020,6 +1802,25 @@ def EEG_Preprocessing (current_path,raw, params_dict, pick_channels=True):
         print('\n###########################################################')
         print(f'the current selected electrodes: {curr_elecs_in_epochs_set} allready exclude the requested electrodes to remove {elecs_to_remove}')
         print('#############################################################')
+
+    # AFTER the bad-electrode drop, on purpose. 'trial' re-references each trial to
+    # the mean of its own channels, so its result depends on WHICH channels are
+    # present - centering first would fold a channel that is about to be discarded
+    # into every kept one and then throw away the evidence. The per-channel recipes
+    # ('class', 'grand', 'none') commute with channel selection, so moving the call
+    # across the drop left them bit-identical and no cached epochs moved.
+    #
+    # WHICH mean is subtracted is params_dict['CenterMode']; CenterByClass is the
+    # master on/off switch. See the CENTER_MODES table above center_epochs for what
+    # each recipe does, and which of them can be applied to an unlabelled trial.
+    #
+    # Both params reach single-variant callers only (this function called directly,
+    # e.g. the Main_* notebooks). The batch stack sets them from the epoch VARIANT it
+    # is building - see subject_params in src/analysis_common.py - so the epoch
+    # variants, and the <train>2<test> modes in windowed_batch, full_epoch_batch and
+    # session_batch that pair them, keep meaning exactly what their names say.
+    epochs = center_epochs(epochs, _effective_center_mode(params_dict),
+                           params_dict['desired_events'])
 
     return Raw_Filtered,epochs,filter_bank_epochs,mean_across_epochs, events_trigger_dict
 

@@ -326,16 +326,11 @@ def plot_precision_recall_curves_from_trained_classifier(train_inds,validation_i
     labels=epochs.events[inds, -1]
     #extract the decision function: 
 
-    #fbcsp
-    if params_dict['pipeline_name']=='fbcsp+lda':
-        data_set_fb = []
-        for filtered_data_band_epoch in filter_bank_epochs:
-            temp_data = filtered_data_band_epoch.copy().crop(tmin=precision_recall_curve_timerange[0],tmax=precision_recall_curve_timerange[1]).get_data()[:]
-            data_set_fb.append(temp_data)
-        data_set_fb_4d_array= np.transpose(np.array(data_set_fb),(1,2,3,0))
-        decision_function=trained_clf.decision_function((data_set_fb_4d_array)[inds,:])
-    else:
-            decision_function=trained_clf.decision_function(epochs.copy().crop(tmin=precision_recall_curve_timerange[0],tmax=precision_recall_curve_timerange[1]).get_data()[inds,:])
+    # Every pipeline takes the same 3-D array now, fbcsp+lda included: it builds its
+    # filter bank inside itself (BandPassFilterBank in src/training.py) rather than
+    # being handed one Epochs object per band. `filter_bank_epochs` is unused, and
+    # kept only so existing call sites still match.
+    decision_function=trained_clf.decision_function(epochs.copy().crop(tmin=precision_recall_curve_timerange[0],tmax=precision_recall_curve_timerange[1]).get_data()[inds,:])
     y_score=decision_function
     # Use label_binarize to be multi-label like settings (basicly the current label position is 1 and rest are 0): 
     #so the label list of say, 0 2 4 4 will output = [1,0,0],[0,1,0],[0,0,1],[0,0,1]
@@ -435,21 +430,14 @@ def plot_binary_precision_recall_curve(train_inds, validation_inds, params_dict,
     # Binary mapping (3,5)->Motor Imagery(1), rest->Idle(0)
     binary_labels = np.where(np.isin(labels, [3, 5]), 1, 0)
 
-    # Extract decision function based on the pipeline
-    if params_dict['pipeline_name'] == 'fbcsp+lda':
-        data_set_fb = []
-        for fb_epoch in filter_bank_epochs:
-            cropped_data = fb_epoch.copy().crop(tmin=precision_recall_curve_timerange[0],
-                                                tmax=precision_recall_curve_timerange[1]).get_data()[inds, :, :]
-            data_set_fb.append(cropped_data)
-        data_array = np.transpose(np.array(data_set_fb), (1, 2, 3, 0))
-        y_score = trained_clf.decision_function(data_array)
-    else:
-        cropped_epochs = epochs.copy().crop(
-            tmin=precision_recall_curve_timerange[0],
-            tmax=precision_recall_curve_timerange[1]
-        ).get_data()[inds, :, :]  # <-- select inds here
-        y_score = trained_clf.decision_function(cropped_epochs)
+    # One path for every pipeline; see the note in
+    # plot_precision_recall_curves_from_trained_classifier. `filter_bank_epochs` is
+    # unused and kept for signature compatibility.
+    cropped_epochs = epochs.copy().crop(
+        tmin=precision_recall_curve_timerange[0],
+        tmax=precision_recall_curve_timerange[1]
+    ).get_data()[inds, :, :]  # <-- select inds here
+    y_score = trained_clf.decision_function(cropped_epochs)
 
 
     # Ensure y_score is 1-dimensional (binary)
@@ -917,6 +905,126 @@ def plot_accuracy_group_full_epoch(group_results_full_epoch, n_classes=None,
     plt.tight_layout()
     plt.show()
     return fig, ax
+
+
+def t_ci95_halfwidth(values):
+    """
+    Half-width of the 95% CI of the mean, from the t distribution (n-1 dof).
+
+    1.96 * SEM is the large-sample value; at n=20 subjects the t quantile is 2.093,
+    so 1.96 understates the interval by ~7%. NaN for fewer than two values.
+    """
+    from scipy.stats import t as t_dist
+    values = np.asarray(values, dtype=float)
+    n = len(values)
+    if n < 2:
+        return float('nan')
+    return float(t_dist.ppf(0.975, n - 1) * values.std(ddof=1) / np.sqrt(n))
+
+
+def plot_accuracy_strip_full_epoch(group_results_full_epoch, n_classes=None,
+                                   title=None, figsize=(11, 6)):
+    """
+    Every subject as a dot, with the group mean and its 95% CI.
+
+    Left: a jittered strip, which shows the shape of the distribution. Right: the same
+    values ranked, one named row per subject, with the fold range as a faint whisker.
+    With ~20 subjects this shows what a bar chart hides - the spread, and who sits at
+    the bottom of it.
+
+    Parameters
+    ----------
+    group_results_full_epoch : list
+        Built with add_subject_to_group_full_epoch.
+    n_classes : int or None
+        Number of classes for the chance-level line. If None, inferred from the first
+        entry's desired_events (if present), otherwise omitted.
+    title : str or None
+    figsize : tuple
+    """
+    names, means, lows, highs = [], [], [], []
+    for entry in group_results_full_epoch:
+        accs = entry.get('fold_accuracies')
+        if not accs:
+            continue
+        accs = np.asarray(accs, dtype=float)
+        names.append(entry['subject_name'])
+        means.append(float(accs.mean()))
+        lows.append(float(accs.min()))
+        highs.append(float(accs.max()))
+
+    if len(names) == 0:
+        print("No subjects with fold_accuracies available.")
+        return
+
+    means = np.array(means)
+    n = len(means)
+    group_mean = float(means.mean())
+    half = t_ci95_halfwidth(means)
+    has_ci = np.isfinite(half)
+
+    if n_classes is None:
+        events = group_results_full_epoch[0].get('desired_events', [])
+        n_classes = len(events) if events else None
+    chance = 1.0 / n_classes if n_classes else None
+
+    fig, (ax_strip, ax_rank) = plt.subplots(
+        1, 2, figsize=figsize, gridspec_kw=dict(width_ratios=[1, 1.4]))
+    dot = dict(color='steelblue', alpha=0.75, edgecolor='black', linewidth=0.5, zorder=3)
+
+    # -- strip: seeded jitter, so the figure is identical on every rebuild
+    jitter = np.random.default_rng(0).uniform(-0.12, 0.12, n)
+    ax_strip.scatter(jitter, means, s=55, **dot)
+    ax_strip.hlines(group_mean, 0.28, 0.48, color='black', linewidth=3, zorder=4)
+    if has_ci:
+        ax_strip.errorbar(0.38, group_mean, yerr=half, color='black', capsize=6,
+                          elinewidth=1.5, capthick=1.5, zorder=4)
+    if chance is not None:
+        ax_strip.axhline(chance, color='red', linewidth=1.2, linestyle='--', zorder=1)
+        ax_strip.text(-0.33, chance + 0.01, f'chance {chance:.2f}', color='red',
+                      fontsize=9, ha='left', va='bottom')
+    ax_strip.set_xlim(-0.35, 0.65)
+    ax_strip.set_xticks([])
+    ax_strip.set_ylim(0, 1)
+    ax_strip.set_ylabel('Trial accuracy (mean over folds)', fontsize=11)
+    ax_strip.grid(True, axis='y', alpha=0.3)
+    ci_text = (f'95% CI [{group_mean - half:.3f}, {group_mean + half:.3f}]\n'
+               if has_ci else '')
+    # bottom right: below chance, where no subject worth plotting sits
+    ax_strip.text(0.97, 0.03, f'mean {group_mean:.3f}\n{ci_text}n = {n}',
+                  transform=ax_strip.transAxes, ha='right', va='bottom', fontsize=10,
+                  bbox=dict(boxstyle='round,pad=0.3', facecolor='white', alpha=0.8))
+
+    # -- ranked: lowest at the bottom
+    order = np.argsort(means)
+    y = np.arange(n)
+    if has_ci:
+        ax_rank.axvspan(group_mean - half, group_mean + half, color='gray', alpha=0.2,
+                        zorder=0, label='95% CI of the mean')
+    ax_rank.axvline(group_mean, color='black', linewidth=2, zorder=1,
+                    label=f'Group mean ({group_mean:.3f})')
+    if chance is not None:
+        ax_rank.axvline(chance, color='red', linewidth=1.2, linestyle='--', zorder=1,
+                        label=f'Chance ({chance:.2f})')
+    ax_rank.hlines(y, np.array(lows)[order], np.array(highs)[order], color='steelblue',
+                   alpha=0.3, linewidth=2, zorder=2, label='Fold range')
+    ax_rank.scatter(means[order], y, s=45, **dot)
+    ax_rank.set_yticks(y)
+    ax_rank.set_yticklabels(np.array(names)[order], fontsize=9)
+    ax_rank.set_ylim(-0.7, n - 0.3)
+    ax_rank.set_xlim(0, 1)
+    ax_rank.set_xlabel('Trial accuracy', fontsize=11)
+    ax_rank.grid(True, axis='x', alpha=0.3)
+    ax_rank.legend(loc='lower right', fontsize=9)
+
+    if title is None:
+        tmin = group_results_full_epoch[0].get('tmin', 0.0)
+        tmax = group_results_full_epoch[0].get('tmax', '?')
+        title = f'Full-Epoch Accuracy — {tmin}–{tmax}s'
+    fig.suptitle(f'{title} (n={n} subjects)', fontsize=12)
+    plt.tight_layout()
+    plt.show()
+    return fig, (ax_strip, ax_rank)
 
 
 def plot_average_confusion_full_epoch_group(group_results_full_epoch,

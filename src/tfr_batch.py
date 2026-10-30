@@ -21,16 +21,19 @@ pipeline is split into three stages and the manual decision is written to disk o
 Stage 3 reads the cached epochs, so the recorded component indices always refer to
 exactly the data ICA was fitted on. Deleting Cache/ is safe; stage 1 rebuilds it.
 
-Driven from notebooks/TFR_Analysis.ipynb. This module imports src.preprocessing, which
-runs `%matplotlib qt` at import time, so it needs an IPython kernel (notebook or
-`ipython`), not a bare `python` process.
+Driven from notebooks/TFR_Analysis.ipynb.
+
+NOTE: under IPython, importing this module (through ``src.preprocessing``) switches
+matplotlib to the Qt backend for interactive figures; a plain interpreter is fine too.
 """
 
 import hashlib
-import warnings
 import itertools
 import json
 import subprocess
+import time
+import warnings
+from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -43,9 +46,13 @@ import mne
 from mne.preprocessing import ICA, read_ica
 from mne.time_frequency import tfr_multitaper
 
+# NOT imported at module level: src.bad_channels imports src.analysis_common, which imports
+# this module, so a top-level import here is circular. The two functions below are needed only
+# inside prepare_subject_continuous, by which time every module is built.
 from . import params_spec
 from . import subject_ids
 from .preprocessing import (
+    REF_CHANNEL_NAME,
     read_raw_xdf,
     fix_channel_names_for_subject,
     standardize_event_labels,
@@ -57,6 +64,12 @@ from .preprocessing import (
     iclabel_suggested_exclusions,
     plot_iclabel_summary,
     apply_ica_to_epochs,
+    annotate_long_breaks,
+    annotate_gross_transients,
+    assert_breaks_clear_of_epochs,
+    filter_edge_seconds,
+    load_montage,
+    apply_montage_and_reference,
 )
 
 #%%
@@ -126,15 +139,96 @@ def default_tfr_params():
         # Colour limits for 'logratio': a 50% ERD is log10(0.5) = -0.30 and a 2x ERS is
         # +0.30. The old +/-1.5 was carried over from mode='percent' and means +/-31x on
         # a log10 scale, so every panel rendered as flat mid-colour.
-        'vlim': (-0.5, 0.5),
+        # Measured on the 20-subject rehaul cohort: |logratio| is 0.05 at the median, 0.23 at
+        # p95 and 0.31 at p98, so (-0.5, 0.5) sat at the 99.8th percentile - nothing ever
+        # saturated and every panel rendered mid-colour. These limits let the top ~2% clip so
+        # the structure below it is visible.
+        'vlim': (-0.3, 0.3),
         # Percentile of |value| the two AUTOSCALED figures (the subject grid and the
         # grand-average panel) scale to; 'vlim' does not reach either of them. 100 is the
         # max, i.e. nothing clips and no panel's peak can be hidden. Lower it to pull the
         # limits in when a handful of edge channels are setting a scale that leaves every
         # other cell mid-colour.
-        'autoscale_pct': 100,
+        # 98, not 100: at 100 a handful of edge cells set the scale for the whole grid, which
+        # is the same washing-out in autoscaled form.
+        'autoscale_pct': 98,
         'cmap': 'RdBu_r',
         'figure_dpi': 150,
+
+        # --- time-binned topomap grid (stage 4b) ---
+        # The binned grid trades the single active_window topomap for a time COURSE:
+        # rows = conditions, columns = consecutive short bins. Two things about it are
+        # not obvious.
+        #
+        # It is drawn on a true PERCENT scale - (10**logratio - 1) * 100 - because a
+        # colorbar reading '%' has to mean percent. That is a different scale from every
+        # other figure here, so 'vlim' deliberately does not reach it; it autoscales
+        # through 'autoscale_pct' like the other two group figures.
+        #
+        # And the bins are NOT independent. The analysis window is T = n_cycles / freq,
+        # which resolve_n_cycles holds at 1.0 s at every frequency, so 0.2 s bins share
+        # ~80% of the data that produced them. The grid is a smoothed time course sampled
+        # every 0.2 s, not five independent samples per second. check_tfr_params prints
+        # this with the real numbers whenever the step is shorter than T.
+        'time_grid_window': (0.0, 5.0),
+        'time_grid_step': 0.2,
+        # Time-bin artefacts get their OWN percentile, below autoscale_pct. Their scale pools
+        # both bin schemes AND the per-subject grids, whose tails are much wider than the group
+        # mean's, so at p98 the group Mu grid rendered at +/-50% when its own p95 is 23% - the
+        # lateralised blobs were there but pale. At 95 the top few percent clip and the
+        # structure reads. Measured on the 20-subject rehaul cohort: Mu |ERD%| p50 7.1,
+        # p90 18.5, p95 23.4, p98 29.1, max 45.1.
+        'time_grid_pct': 95,
+        # Fixed magnitudes for the GROUP time-bin figures and animations, in ERD%. Set by eye
+        # against the rendered grids rather than by percentile: the lateralised Mu blobs read
+        # well at 30 and the Beta ones at 25, and a fixed number also keeps a band comparable
+        # across re-runs, which a data-derived percentile does not. A band absent from this
+        # dict falls back to time_grid_pct. Per-subject grids ignore it - their values are far
+        # wider than a 20-subject mean's, and they share their own scale.
+        'time_grid_vlim': {'Mu': 30, 'Beta': 25},
+        'time_grid_cols': 10,           # per block; 25 bins -> 0-2 s, 2-4 s, 4-5 s. The
+                                        # last block is half width: block edges are kept on
+                                        # whole seconds rather than made equal.
+        'time_grid_per_subject': True,
+
+        # The same data as a playable animation: one topomap per condition, stepped through
+        # the window, written as a self-contained .html with play / pause / scrub controls.
+        # 'time_anim_step' is PLAYBACK SMOOTHNESS, not resolution - it is well under the
+        # 1.0 s analysis window either way, so a finer step interpolates a smoother sweep
+        # over the same underlying estimates rather than resolving anything new.
+        'time_anim_enabled': True,
+        'time_anim_step': 0.1,          # -> 50 frames over 0-5 s
+        'time_anim_fps': 5,             # 10 s to play the whole window
+        'time_anim_dpi': 110,           # below figure_dpi: every frame is embedded in the
+                                        # html as a base64 PNG, so dpi drives the file size
+
+        # --- dPCA (stage 4c) ---
+        # dPCA needs TRIAL-RESOLVED power, which no other stage produces: every
+        # tfr_multitaper call above is average=True. compute_subject_trial_power adds a
+        # second, narrower pass whose output is cached as (n_trials, n_ch, n_bands,
+        # n_times) - the full per-trial TFR is 1.4 GB a subject and is never persisted.
+        #
+        # 'dpca_window' is what gets cached, so widening it means recomputing every
+        # subject. It excludes most of the pre-cue fixation on purpose: the baseline
+        # sits there, and including the samples a component is defined relative to
+        # inflates the condition-independent marginal with the baseline's own noise.
+        'dpca_window': (-1.0, 5.0),
+        'dpca_bands': None,             # None -> 'bands', so Mu and Beta stay one
+                                        # definition and cannot drift from stage 4b
+        'dpca_n_components': 5,         # kept PER marginalization, not in total
+        'dpca_regularizer': 'auto',     # 'auto' cross-validates over trials; or a float
+        'dpca_n_lambdas': 8,
+        'dpca_n_splits': 3,
+        'dpca_n_shuffles': 100,         # 0 skips the significance test entirely
+        'dpca_alpha': 0.05,
+        # The shuffle test holds every trial in memory at once, and pooled over ~18
+        # subjects that is ~800 trials x 64 ch x 4 conditions x 301 samples. Decimating
+        # the TIME axis for that test alone costs nothing real: T = n_cycles/freq is 1.0
+        # s, so 20 ms samples share ~98% of their data and 5x fewer of them resolve the
+        # same time course. It does not touch the decomposition itself.
+        'dpca_sig_decim': 5,
+        'dpca_per_subject': True,       # also fit each subject alone, as a stability
+                                        # check on the pooled components
 
         # --- ICA (stage 1) ---
         'ica_n_components': None,       # None -> len(ch_names) - 1, the rank after avg ref
@@ -144,6 +238,11 @@ def default_tfr_params():
         # ICLabel classes treated as artifactual when SUGGESTING exclusions. Only ever a
         # suggestion - the decision recorded by record_exclusions is what stage 3 applies.
         'iclabel_exclude_labels': ['eye blink', 'eye movement', 'muscle artifact'],
+        # The CONTINUOUS pipeline's automatic rule (prepare_subject_continuous): an
+        # artifact-class component is removed when its winning ICLabel probability is at
+        # least this. Changing it changes the cleaned data, so run it with its own
+        # cache_label (project_paths) or it overwrites the cache every other tree reads.
+        'iclabel_auto_threshold': 0.80,
     }
 
 
@@ -151,8 +250,14 @@ TFR_PARAM_GROUPS = {
     'spectral': ('freqs', 'n_cycles', 'time_bandwidth', 'decim', 'lowpass', 'n_jobs'),
     'baseline': ('mode', 'baseline', 'active_window', 'bands'),
     'figures': ('vlim', 'autoscale_pct', 'cmap', 'figure_dpi'),
+    'time_grid': ('time_grid_window', 'time_grid_step', 'time_grid_pct', 'time_grid_vlim',
+                  'time_grid_cols', 'time_grid_per_subject', 'time_anim_enabled',
+                  'time_anim_step', 'time_anim_fps', 'time_anim_dpi'),
+    'dpca': ('dpca_window', 'dpca_bands', 'dpca_n_components', 'dpca_regularizer',
+             'dpca_n_lambdas', 'dpca_n_splits', 'dpca_n_shuffles', 'dpca_alpha',
+             'dpca_sig_decim', 'dpca_per_subject'),
     'ica': ('ica_n_components', 'ica_decim', 'ica_random_state', 'ica_method',
-            'iclabel_exclude_labels'),
+            'iclabel_exclude_labels', 'iclabel_auto_threshold'),
 }
 
 TFR_PARAM_DOCS = {
@@ -171,11 +276,34 @@ TFR_PARAM_DOCS = {
                      '(100 = max, nothing clips)',
     'cmap': 'colormap for the group band maps',
     'figure_dpi': 'resolution every figure is saved at',
+    'time_grid_window': 'span the binned topomap grid covers, s',
+    'time_grid_step': 'width of one bin (one column) in the binned grid, s',
+    'time_grid_pct': 'percentile of |value| the time-bin figures autoscale to',
+    'time_grid_vlim': 'fixed ERD% limits per band for the GROUP time-bin figures',
+    'time_grid_cols': 'columns per stacked block; the grid wraps after this many bins',
+    'time_grid_per_subject': 'also write one binned grid per subject, not just the group',
+    'time_anim_enabled': 'also write the playable .html animation of the same window',
+    'time_anim_step': 'width of one animation FRAME, s (playback smoothness, not resolution)',
+    'time_anim_fps': 'animation playback rate, frames per second',
+    'time_anim_dpi': 'resolution each embedded animation frame is rendered at',
+    'dpca_window': 'span of per-trial power cached and decomposed, s (changing it '
+                   'invalidates every cached trial-power file)',
+    'dpca_bands': 'bands dPCA runs over; None -> the same dict as "bands"',
+    'dpca_n_components': 'components kept per marginalization',
+    'dpca_regularizer': "ridge lambda; 'auto' cross-validates it over trials",
+    'dpca_n_lambdas': "lambdas tried when dpca_regularizer='auto'",
+    'dpca_n_splits': "trial splits averaged per lambda when dpca_regularizer='auto'",
+    'dpca_n_shuffles': 'condition shuffles for the significance test (0 skips it)',
+    'dpca_alpha': 'significance level for that shuffle test',
+    'dpca_sig_decim': 'time decimation applied for the shuffle test only',
+    'dpca_per_subject': 'also fit dPCA per subject, as a stability check',
     'ica_n_components': 'None -> len(ch_names) - 1 (one rank lost to the average ref)',
     'ica_decim': 'decimation while FITTING ICA',
     'ica_random_state': 'ICA seed; changing it reorders components',
     'ica_method': "ICA algorithm ('fastica', 'infomax', 'picard')",
     'iclabel_exclude_labels': 'ICLabel classes offered as suggested exclusions',
+    'iclabel_auto_threshold': 'continuous pipeline: remove an artifact-class component when '
+                              'its ICLabel probability is >= this (use its own cache_label)',
 }
 
 # What each apply_baseline mode is called on a colorbar, so a figure states the mode it
@@ -205,6 +333,8 @@ _TFR_GROUP_TITLES = {
     'spectral': 'TFR - SPECTRAL ESTIMATION',
     'baseline': 'TFR - BASELINE AND WINDOWS',
     'figures': 'TFR - FIGURES',
+    'time_grid': 'TFR - TIME GRID AND ANIMATION (stage 4b)',
+    'dpca': 'TFR - DEMIXED PCA (stage 4c)',
     'ica': 'TFR - ICA (stage 1; changing these needs a fresh review)',
 }
 
@@ -226,6 +356,12 @@ ICLABEL_EXCLUDE_LABELS = _DEFAULT_TFR['iclabel_exclude_labels']
 FIGURE_DPI = _DEFAULT_TFR['figure_dpi']
 
 
+def resolve_dpca_bands(tfr_params):
+    """``dpca_bands`` with the ``None`` sentinel expanded to ``bands``."""
+    bands = tfr_params.get('dpca_bands')
+    return dict(tfr_params['bands'] if bands is None else bands)
+
+
 def resolve_n_cycles(tfr_params):
     """``n_cycles`` with the ``None`` sentinel expanded to ``freqs`` (T = 1 s)."""
     freqs = np.asarray(tfr_params['freqs'], dtype=float)
@@ -237,7 +373,12 @@ def resolve_n_cycles(tfr_params):
 # inherited from the classifier stack and reaches nothing here - said out loud in the
 # readback, because a cell that carefully sets classifier_window_s is setting nothing.
 _TFR_LIVE_PREPROCESSING = ('desired_events', 'Electorde_Group', 'PerformAvgRef',
-                           'AddRefChannel', 'CenterByClass', 'PerformCsd',
+                           'InterpolateBads', 'IcaMethod', 'BadChannelPolicy',
+                           'TransientPeakV', 'TransientMuscleZ', 'AutoRejectNInterpolate',
+                           'InducedScope',
+                           'AddRefChannel', 'CenterByClass', 'CenterMode', 'PerformCsd',
+                           'PerformAsr', 'asr_backend', 'asr_cutoff',
+                           'asr_max_bad_chans', 'asr_method', 'asr_estimator',
                            'filter_method', 'LowPass', 'HighPass',
                            'epoch_tmin', 'epoch_tmax', 'bad_electrodes')
 
@@ -274,16 +415,37 @@ PREPROCESSING_DOCS = {
     'desired_events': 'conditions to compute a TFR for',
     'Electorde_Group': 'channels kept; all 9 groups keeps every subject stackable',
     'PerformAvgRef': 'average re-reference',
-    'AddRefChannel': 'reconstruct FCz; off here, so the FC group has no FCz',
-    'CenterByClass': 'per-class mean removal - this is what makes the TFRs INDUCED power',
+    'AddRefChannel': 'reconstruct FCz, the online reference, as a 65th channel; on here, '
+                     'so the average reference is over 65 and FCz is a real sensor',
+    'CenterByClass': 'mean removal on/off - this is what makes the TFRs INDUCED power',
+    'CenterMode': "WHICH mean: 'class' (the default, per-class and so induced power),"
+                  " 'grand' (the recording's, label-free) or 'trial' (a re-reference)",
     'PerformCsd': 'CSD inside EEG_Preprocessing; off, CSD is applied after ICA instead',
+    'PerformAsr': 'run ASR on the continuous data before ICA is fitted',
+    'asr_cutoff': 'ASR rejection threshold, SD of the clean calibration data',
+    'asr_max_bad_chans': 'max bad-channel fraction a calibration window may have',
+    'asr_backend': "'asrpy' or 'meegkit'; riemann needs meegkit",
+    'asr_method': "'euclid' or 'riemann' (Blum et al.; meegkit backend only)",
+    'asr_estimator': "meegkit covariance estimator; riemann needs 'lwf' here",
     'filter_method': "MNE filter method ('iir' / 'fir')",
     'LowPass': 'high-pass edge, Hz (1 Hz, as ICA needs)',
     'HighPass': 'low-pass edge, Hz; None = none here, the TFR lowpass does it',
     'epoch_tmin': 'epoch crop start, s relative to cue',
     'epoch_tmax': 'epoch crop end, s',
-    'bad_electrodes': 'kept empty on purpose: ICA/ICLabel handles noisy channels, and '
-                      'dropping per-subject bads would break group stacking',
+    'bad_electrodes': 'superseded by configs/bad_channels.json: the continuous pipeline'
+                      ' derives its own per-subject states from the detector evidence and'
+                      ' INTERPOLATES them, which keeps the montage stackable',
+    'InterpolateBads': 'interpolate the confirmed bad channels after ICA rather than dropping'
+                       ' them, so every subject keeps the full montage for group stacking',
+    'IcaMethod': "extended infomax - what ICLabel's network was trained on",
+    'BadChannelPolicy': 'version of the evidence rules in src/bad_channels.py that decided the'
+                        ' channel states',
+    'TransientPeakV': 'annotate_amplitude peak-to-peak criterion for gross transients, V',
+    'TransientMuscleZ': 'robust z on the 110-140 Hz envelope above which EMG is annotated',
+    'AutoRejectNInterpolate': 'candidate interpolation counts AutoReject may choose from;'
+                              ' capped so a trial cannot survive by reconstructing half the cap',
+    'InducedScope': ("how the induced transform is taken: recording common mode first, then"
+                     " the class evoked pooled over the subject's recordings"),
 }
 
 
@@ -322,8 +484,36 @@ def check_tfr_params(params_dict, tfr_params, label=None, paths=None):
         raise ValueError(f"autoscale_pct = {tfr_params['autoscale_pct']} is not a "
                          f"percentile in (0, 100].")
 
+    if not resolve_dpca_bands(tfr_params):
+        raise ValueError("dpca_bands resolves to nothing: set it, or leave it None so "
+                         "it follows 'bands'.")
+    freq_lo, freq_hi = float(freqs.min()), float(freqs.max())
+    for band_name, (fmin, fmax) in resolve_dpca_bands(tfr_params).items():
+        if fmin >= fmax:
+            raise ValueError(f"dpca band {band_name!r} = ({fmin}, {fmax}) does not run "
+                             f"forwards.")
+        # A band outside the estimated frequencies averages over an empty slice, which
+        # numpy reports as an all-NaN mean rather than as an error - and a NaN reaches
+        # DPCA.fit as "some condition has no trials", which is a confusing way to learn
+        # that a band was misconfigured.
+        if fmax < freq_lo or fmin > freq_hi:
+            raise ValueError(
+                f"dpca band {band_name!r} = ({fmin}, {fmax}) Hz lies outside the "
+                f"estimated freqs [{freq_lo}, {freq_hi}] Hz; it would average over no "
+                f"frequencies at all.")
+    if tfr_params['dpca_n_components'] < 1:
+        raise ValueError(f"dpca_n_components must be >= 1, got "
+                         f"{tfr_params['dpca_n_components']}.")
+    regularizer = tfr_params['dpca_regularizer']
+    if isinstance(regularizer, str) and regularizer != 'auto':
+        raise ValueError(f"dpca_regularizer must be a number or 'auto', got "
+                         f"{regularizer!r}.")
+    if not 0 < tfr_params['dpca_alpha'] < 1:
+        raise ValueError(f"dpca_alpha = {tfr_params['dpca_alpha']} is not a level in "
+                         f"(0, 1).")
+
     tmin, tmax = params_dict['epoch_tmin'], params_dict['epoch_tmax']
-    for name in ('baseline', 'active_window'):
+    for name in ('baseline', 'active_window', 'time_grid_window', 'dpca_window'):
         start, end = tfr_params[name]
         if start >= end:
             raise ValueError(f"{name} = {tfr_params[name]} does not run forwards.")
@@ -334,6 +524,38 @@ def check_tfr_params(params_dict, tfr_params, label=None, paths=None):
         raise ValueError(
             f"baseline = {tfr_params['baseline']} extends past the cue at t=0, which "
             f"pulls task power into the reference every TFR is divided by.")
+
+    # The binned grid's columns have to tile its window exactly. A step that leaves a
+    # remainder would silently drop or half-draw the last bin, which reads as a missing
+    # column rather than as a settings error.
+    grid_start, grid_end = tfr_params['time_grid_window']
+    step = tfr_params['time_grid_step']
+    if step <= 0:
+        raise ValueError(f"time_grid_step must be > 0, got {step}.")
+    n_bins = (grid_end - grid_start) / step
+    if abs(n_bins - round(n_bins)) > 1e-9:
+        raise ValueError(
+            f"time_grid_window = {tfr_params['time_grid_window']} is not a whole number "
+            f"of {step} s bins ({n_bins:.4f} of them); the last column would be partial.")
+    if tfr_params['time_grid_cols'] < 1:
+        raise ValueError(f"time_grid_cols must be >= 1, got "
+                         f"{tfr_params['time_grid_cols']}.")
+    # Same rule for the animation's frames: a remainder would leave a final frame narrower
+    # than the rest, which on a playing animation reads as a stutter at the end rather than
+    # as a settings error.
+    anim_step = tfr_params['time_anim_step']
+    if anim_step <= 0:
+        raise ValueError(f"time_anim_step must be > 0, got {anim_step}.")
+    n_frames = (grid_end - grid_start) / anim_step
+    if abs(n_frames - round(n_frames)) > 1e-9:
+        raise ValueError(
+            f"time_grid_window = {tfr_params['time_grid_window']} is not a whole number "
+            f"of {anim_step} s animation frames ({n_frames:.4f} of them); the last frame "
+            f"would be short.")
+    if tfr_params['time_anim_fps'] <= 0:
+        raise ValueError(f"time_anim_fps must be > 0, got {tfr_params['time_anim_fps']}.")
+    if tfr_params['time_anim_dpi'] <= 0:
+        raise ValueError(f"time_anim_dpi must be > 0, got {tfr_params['time_anim_dpi']}.")
     for band, (fmin, fmax) in tfr_params['bands'].items():
         if fmin < freqs.min() or fmax > freqs.max():
             raise ValueError(f"band {band!r} = ({fmin}, {fmax}) Hz falls outside the "
@@ -349,6 +571,15 @@ def check_tfr_params(params_dict, tfr_params, label=None, paths=None):
         print(f"  !! only {guard:g} s between the baseline and the cue, but the longest "
               f"analysis window is {longest:.2f} s: wavelets at the baseline edge reach "
               f"past t=0. Allow >= {longest / 2:.2f} s.")
+    # Not an error: overlapping bins are the normal way to read a time course off a TFR.
+    # But a grid of 20 columns invites being read as 20 measurements, so state the overlap
+    # with the real numbers rather than leaving it to be inferred from n_cycles.
+    if step < longest:
+        overlap = 100 * (1 - step / longest)
+        print(f"  !! time_grid_step = {step:g} s is shorter than the {longest:.2f} s "
+              f"analysis window, so adjacent columns of the binned grid share ~"
+              f"{overlap:.0f}% of their data. It is a smoothed time course sampled every "
+              f"{step:g} s, not {1 / step:.0f} independent samples per second.")
 
     if label is None and paths is not None:
         run_path = paths.tfrs / 'tfr_run.json'
@@ -372,7 +603,7 @@ def check_tfr_params(params_dict, tfr_params, label=None, paths=None):
 # ============================================================
 
 
-def project_paths(root=None, label=None):
+def project_paths(root=None, label=None, cache_label=None):
     """
     Resolve the project's directories, creating the output ones if needed.
 
@@ -390,6 +621,12 @@ def project_paths(root=None, label=None):
     subject, not per TFR setting: nesting them would mean re-reviewing every subject
     for each parameter sweep, and the fingerprint check in ``compute_subject_tfrs``
     already catches the case where a review really has been invalidated.
+
+    ``cache_label`` is the exception, for a run whose STAGE 1 differs (e.g. a different
+    ``iclabel_auto_threshold``): it nests the cache as ``Cache/<cache_label>/`` and gives
+    the automatic ICLabel record its own file, ``configs/ica_exclusions_auto_<cache_label>.json``,
+    so the run cannot overwrite the cleaned epochs, ICA fits, per-trial power or exclusions
+    every other tree was built from. None keeps today's layout exactly.
     """
     root = Path(root) if root is not None else Path(__file__).resolve().parents[1]
     figures = root / 'Figures' / label if label else root / 'Figures'
@@ -397,10 +634,11 @@ def project_paths(root=None, label=None):
     paths = SimpleNamespace(
         root=root,
         label=label,
+        cache_label=cache_label,
         recordings=root / 'Recordings',
         figures=figures,
         tfrs=tfrs,
-        cache=root / 'Cache',
+        cache=root / 'Cache' / cache_label if cache_label else root / 'Cache',
         configs=root / 'configs',
     )
     for out_dir in (paths.figures, paths.tfrs, paths.cache, paths.configs):
@@ -409,7 +647,7 @@ def project_paths(root=None, label=None):
 
 
 def subject_figure_dir(subject, kind, paths=None):
-    """``Figures/<subject>/<kind>/``, created on demand. kind: 'ICA'|'TFR'|'Contrasts'."""
+    """``Figures/<subject>/<kind>/``, created on demand. kind: 'ICA'|'TFR'|'Contrasts'|'TimeBins'."""
     paths = paths or project_paths()
     out_dir = paths.figures / subject / kind
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -465,15 +703,30 @@ def default_params(electrode_group_names=ELECTRODE_GROUP_NAMES,
     """
     The preprocessing parameters used for every subject's TFR.
 
-    ``bad_electrodes`` is deliberately empty: keeping the full 64-channel montage for
-    every subject is what makes the per-subject TFRs stackable for group analysis
-    (dropping each subject's own bads gives every subject a different channel set).
-    Noisy channels are handled downstream by ICA / ICLabel instead, which is why
-    ``get_subject_bad_electrodes`` is not consulted here.
+    ``bad_electrodes`` is deliberately empty: keeping the full montage for every subject is
+    what makes the per-subject TFRs stackable for group analysis (dropping each subject's own
+    bads gives every subject a different channel set). Noisy channels are handled downstream
+    by ICA / ICLabel instead, which is why ``get_subject_bad_electrodes`` is not consulted
+    here.
+
+    ``AddRefChannel`` rebuilds FCz, the amplifier's online reference, giving 65 channels. It
+    is not cosmetic: after average referencing over the 65, ``FCz = v_FCz - mean_65(v)`` -
+    the same quantity every other channel carries - whereas referencing the 64 recorded
+    channels alone PROJECTS THAT DIMENSION AWAY (rank 63 against 64). The other channels move
+    only by one spatially uniform term, ``mean(r)/65``, measured at 0.17% of signal RMS and
+    1e-5 in reported logratio against effects of -0.03 to -0.13.
     """
     params_dict = {}
+    params_dict['AddRefChannel'] = True          # rebuild FCz, the online reference
     params_dict['PerformCsd'] = False           # CSD is applied after ICA, not here
     params_dict['PerformAvgRef'] = True
+    params_dict['PerformAsr'] = False           # ASR before ICA; see
+                                                # preprocessing.apply_asr
+    params_dict['asr_backend'] = 'asrpy'        # 'meegkit' for riemannian ASR
+    params_dict['asr_cutoff'] = 20
+    params_dict['asr_max_bad_chans'] = 0.1
+    params_dict['asr_method'] = 'euclid'
+    params_dict['asr_estimator'] = 'lwf'        # meegkit only; riemann needs it
     params_dict['CenterByClass'] = True         # per-class mean removal; this is what
                                                 # makes the TFRs induced power
 
@@ -481,7 +734,26 @@ def default_params(electrode_group_names=ELECTRODE_GROUP_NAMES,
         elec for group in electrode_group_names.split('+')
         for elec in ELECTRODE_GROUPS[group]
     ]
+    if params_dict['AddRefChannel']:
+        # FCz is not in ELECTRODE_GROUPS above (this module keeps its own, wider montage than
+        # analysis_common, whose 'FC' group does list it). It has to go in, because the group is
+        # the PICK LIST for the TFR stage - _prepare_tfr_epochs keeps only names found here, so
+        # a reconstructed FCz absent from it would be rebuilt and then silently discarded. It is
+        # added conditionally rather than permanently so that len(Electorde_Group) stays the
+        # exact expected channel count in both modes, which is what prepare_subject_continuous
+        # asserts after interpolation.
+        params_dict['Electorde_Group'].insert(
+            params_dict['Electorde_Group'].index('FC1') + 1, REF_CHANNEL_NAME)
     params_dict['bad_electrodes'] = {}
+    # --- the rehauled continuous pipeline. All cache-invalidating: each changes the epochs
+    # or the decomposition, and a component index only means anything for the ICA it came from.
+    params_dict['InterpolateBads'] = True        # bads are interpolated, never dropped
+    params_dict['IcaMethod'] = 'infomax-extended'
+    params_dict['BadChannelPolicy'] = 'evidence-rules-v1'
+    params_dict['TransientPeakV'] = TRANSIENT_PEAK_V
+    params_dict['TransientMuscleZ'] = TRANSIENT_MUSCLE_Z
+    params_dict['AutoRejectNInterpolate'] = list(AUTOREJECT_N_INTERPOLATE)
+    params_dict['InducedScope'] = 'recording-common-mode+pooled-class'
     params_dict['filter_method'] = 'iir'
     params_dict['epoch_tmins_and_maxes_grid'] = [-5, 6]
     params_dict['epoch_tmin'] = -5
@@ -512,6 +784,15 @@ def _cache_paths(subject, paths=None):
     # The .fif names follow MNE's -epo/-ica conventions so save/read don't warn
     return SimpleNamespace(
         epochs=paths.cache / f'{subject}_pre_ica-epo.fif',
+        # Written by prepare_subject_continuous. EVERY name here differs from the stage-1
+        # names above: the two pipelines produce different objects from different
+        # preprocessing, and the first run of this one overwrote the old S03-ica.fif,
+        # S03_iclabel.json and S03_meta.json before these separate names existed.
+        induced=paths.cache / f'{subject}_induced-epo.fif',
+        channels=paths.cache / f'{subject}_channels.json',
+        continuous_ica=paths.cache / f'{subject}_continuous-ica.fif',
+        continuous_iclabel=paths.cache / f'{subject}_continuous_iclabel.json',
+        continuous_meta=paths.cache / f'{subject}_continuous_meta.json',
         ica=paths.cache / f'{subject}-ica.fif',
         iclabel=paths.cache / f'{subject}_iclabel.json',
         meta=paths.cache / f'{subject}_meta.json',
@@ -523,9 +804,19 @@ def _cache_paths(subject, paths=None):
 # channel set - so they change which component is which, which is the whole point of
 # the fingerprint below. Adding them cannot disturb existing caches: _check_meta only
 # compares keys a meta actually recorded.
-_META_PARAM_KEYS = ('PerformCsd', 'PerformAvgRef', 'CenterByClass', 'filter_method',
-                    'epoch_tmin', 'epoch_tmax', 'LowPass', 'HighPass', 'desired_events',
-                    'Electorde_Group', 'bad_electrodes')
+#
+# CenterByClass alone is not enough now that it is only the on/off switch: with
+# CenterMode absent from this tuple, a run at CenterMode='trial' or 'grand' would
+# silently reuse a cache built with per-class means, since both spell
+# CenterByClass=True.
+_META_PARAM_KEYS = ('PerformCsd', 'PerformAvgRef', 'CenterByClass', 'CenterMode',
+                    'filter_method', 'epoch_tmin', 'epoch_tmax', 'LowPass', 'HighPass', 'desired_events',
+                    'Electorde_Group', 'bad_electrodes', 'AddRefChannel',
+                    'PerformAsr', 'asr_backend', 'asr_cutoff', 'asr_max_bad_chans',
+                    'asr_method', 'asr_estimator',
+                    'InterpolateBads', 'IcaMethod', 'BadChannelPolicy',
+                    'TransientPeakV', 'TransientMuscleZ', 'AutoRejectNInterpolate',
+                    'InducedScope')
 
 
 def _meta_params(params_dict):
@@ -658,6 +949,737 @@ def build_subject_epochs(subject, params_dict=None, paths=None):
     return epochs
 
 
+
+#%%
+# ============================================================
+# ICA on continuous data, and automatic ICLabel exclusion
+# ============================================================
+
+# ICLabel classes that may be removed automatically. 'brain' and 'other' are NEVER here:
+# 'other' is ICLabel's catch-all for components it could not classify, so removing it on a
+# probability threshold discards exactly the components nothing is known about - the
+# mne-icalabel tutorial keeps both. 'eye movement' is NOT an ICLabel class (the classes are in
+# preprocessing.ICLABEL_CLASSES); listing it, as this module used to, matched nothing.
+ICLABEL_ARTIFACT_CLASSES = ('eye blink', 'muscle artifact', 'heart beat', 'line noise',
+                            'channel noise')
+ICLABEL_AUTO_THRESHOLD = 0.80      # >= this on an artifact class -> excluded
+ICLABEL_REVIEW_THRESHOLD = 0.50    # between the two -> logged for inspection, kept
+
+
+def ica_rank(raw_ica, n_good=None, tol=1e-6):
+    """
+    How many components the data can actually support, agreed by three routes.
+
+    ``len(ch_names) - 1`` is the usual shorthand for "one rank lost to the average reference",
+    and it is right only when the reference was computed over exactly these channels. Measured
+    here: 64 average-referenced channels give rank 63, but dropping 3 of them AFTERWARDS gives
+    61, not 60 - the remainder no longer sums to zero. Since the order of drop and reference is
+    easy to get wrong, all three numbers are computed and disagreement is fatal rather than
+    silently handing ICA more components than the data supports.
+    """
+    reported = mne.compute_rank(raw_ica, rank=None, verbose='error').get('eeg')
+    data = raw_ica.get_data(picks='eeg')
+    singular = np.linalg.svd(data - data.mean(axis=1, keepdims=True), compute_uv=False)
+    svd_rank = int((singular / singular[0] > tol).sum())
+    expected = (n_good if n_good is not None else len(raw_ica.copy().pick('eeg').ch_names)) - 1
+    if not (reported == svd_rank == expected):
+        raise RuntimeError(
+            f"rank disagreement: compute_rank={reported}, svd={svd_rank}, n_good-1={expected}. "
+            f"Check the order of channel drops and the average reference before fitting ICA.")
+    return int(reported)
+
+
+def fit_ica_continuous(raw_ica, tfr_params=None, n_components=None,
+                       require_eye_component=True):
+    """
+    Extended-infomax ICA on continuous data, skipping annotated spans, then ICLabel.
+
+    Extended infomax rather than FastICA because ICLabel's network was trained on extended-
+    infomax components - that is a methodological requirement, not a preference for whichever
+    algorithm yields more confident labels.
+
+    ``reject_by_annotation=True`` keeps BAD_break and BAD_transient out of the fit: the breaks
+    alone are 21-36% of a recording here and are where the subject moves.
+
+    Returns ``(ica, label_dict)``.
+    """
+    from mne_icalabel import label_components
+
+    tfr_params = tfr_params or default_tfr_params()
+    n_components = n_components or ica_rank(raw_ica)
+    print(f"Fitting ICA ({n_components} components, extended infomax, "
+          f"seed {tfr_params['ica_random_state']}) on "
+          f"{raw_ica.times[-1]:.0f} s, annotated spans excluded...")
+    ica = ICA(n_components=n_components, method='infomax', fit_params=dict(extended=True),
+              random_state=tfr_params['ica_random_state'])
+    ica.fit(raw_ica, decim=tfr_params['ica_decim'], reject_by_annotation=True)
+    print(f"ICA fitted ({ica.n_components_} components). Running ICLabel...")
+    label_dict = label_components(raw_ica, ica, method='iclabel')
+    # universal sanity check - see assert_eye_blink_component
+    eye = assert_eye_blink_component(ica, label_dict, raise_on_missing=require_eye_component)
+    print(f"  eye components: " + (', '.join(f'#{i} p={p:.2f} @{ch}' for i, p, ch in eye) or 'NONE'))
+    return ica, label_dict
+
+
+def winning_probabilities(label_dict):
+    """
+    Per-component probability of the class named in ``label_dict['labels']``.
+
+    mne-icalabel 0.7 documents ``y_pred_proba`` as shape (n_components,) - the winning class's
+    probability - but this repo has also seen the full (n_components, 7) distribution, so both
+    are accepted rather than assumed. Taking the row max for the 2-D form is the same quantity,
+    since 'labels' is the argmax of that row.
+    """
+    probabilities = np.asarray(label_dict['y_pred_proba'], dtype=float)
+    if probabilities.ndim == 2 and probabilities.shape[1] > 1:
+        return probabilities.max(axis=1)
+    return probabilities.ravel()
+
+
+def iclabel_auto_exclusions(label_dict, artifact_classes=ICLABEL_ARTIFACT_CLASSES,
+                            auto_threshold=ICLABEL_AUTO_THRESHOLD,
+                            review_threshold=ICLABEL_REVIEW_THRESHOLD):
+    """
+    Which components to remove, and which to look at. Returns ``(exclude, review)``.
+
+    A component is excluded when its winning class is an artifact class AND its probability is
+    at least ``auto_threshold``. Between ``review_threshold`` and ``auto_threshold`` it is
+    reported but KEPT: those are the ones worth a human's time, not a rule's.
+
+    'brain' and 'other' are never excluded whatever their probability.
+
+    ``review`` entries are ``(index, label, probability)``; both lists are sorted by index.
+    """
+    labels = list(label_dict['labels'])
+    probabilities = winning_probabilities(label_dict)
+    exclude, review = [], []
+    for index, (label, probability) in enumerate(zip(labels, probabilities)):
+        if label not in artifact_classes:
+            continue
+        if probability >= auto_threshold:
+            exclude.append(index)
+        elif probability >= review_threshold:
+            review.append((index, label, float(probability)))
+    return exclude, review
+
+
+# Where a blink component's topography must peak. Blinks are a frontal dipole; if the strongest
+# eye component peaks posteriorly, the frontal channels that carry the blink are missing or
+# broken, whatever the label says.
+FRONTAL_TOPO_CHANNELS = ('Fp1', 'Fp2', 'Fpz', 'AF7', 'AF8', 'AF3', 'AF4', 'AFz',
+                         'F7', 'F8', 'F5', 'F6', 'F3', 'F4', 'F1', 'F2', 'Fz')
+
+
+def assert_eye_blink_component(ica, label_dict, min_probability=ICLABEL_REVIEW_THRESHOLD,
+                               frontal=FRONTAL_TOPO_CHANNELS, raise_on_missing=True):
+    """
+    Every subject blinks. If ICLabel found no eye component, the decomposition is wrong.
+
+    This is the cheap catch for the failure mode that is otherwise invisible: dropping Fp1/Fp2
+    (or any frontal channel) BEFORE the fit removes the signal ICA needs to isolate the blink,
+    and the run then proceeds happily with the ocular artifact still in the data. A subject with
+    no eye-blink component at all has either lost those channels or has an ICA that did not
+    converge - neither should pass silently into a TFR.
+
+    Two checks, because the label alone is not enough: at least one component labelled
+    'eye blink' above ``min_probability``, and the strongest of them must peak on a frontal
+    channel. A blink component whose topography peaks at Pz is not a blink component.
+
+    Returns ``[(index, probability, peak_channel), ...]`` sorted by probability, descending.
+    """
+    labels = list(label_dict['labels'])
+    probabilities = winning_probabilities(label_dict)
+    mixing, names = ica.get_components(), ica.ch_names
+    found = []
+    for index, (label, probability) in enumerate(zip(labels, probabilities)):
+        if label == 'eye blink' and probability >= min_probability:
+            weights = np.abs(mixing[:, index])
+            found.append((index, float(probability), names[int(np.argmax(weights))]))
+    found.sort(key=lambda item: -item[1])
+
+    if not found:
+        message = (f"no 'eye blink' component at p >= {min_probability} among {len(labels)} "
+                   f"components. Blinks are universal, so this means the fit lost them: check "
+                   f"that no frontal channel was dropped before the ICA (the eye-provisional "
+                   f"rule exists for exactly this), and that the fit converged. Labels found: "
+                   f"{dict(Counter(labels))}")
+        if raise_on_missing:
+            raise RuntimeError(message)
+        print(f"  !! {message}")
+        return found
+
+    if found[0][2] not in frontal:
+        print(f"  !! the strongest eye component (#{found[0][0]}, p={found[0][1]:.2f}) peaks at "
+              f"{found[0][2]}, not a frontal channel - the blink topography looks wrong, so "
+              f"check the frontal channels before trusting this decomposition.")
+    return found
+
+
+def summarize_iclabel(label_dict, exclude, review):
+    """A per-class count of what was removed and what was left, for the run log and the report."""
+    labels = list(label_dict['labels'])
+    probabilities = winning_probabilities(label_dict)
+    removed = Counter(labels[i] for i in exclude)
+    kept = Counter(label for index, label in enumerate(labels) if index not in set(exclude))
+    lines = [f"  ICLabel: {len(exclude)} of {len(labels)} components removed"]
+    for name, count in sorted(removed.items()):
+        worst = min(probabilities[i] for i in exclude if labels[i] == name)
+        lines.append(f"    - {name:16} {count:2} removed (lowest p {worst:.2f})")
+    for name, count in sorted(kept.items()):
+        lines.append(f"    + {name:16} {count:2} kept")
+    if review:
+        lines.append(f"    ? {len(review)} borderline, KEPT - inspect: " +
+                     ', '.join(f'#{i} {lab} {p:.2f}' for i, lab, p in review))
+    return '\n'.join(lines)
+
+
+
+#%%
+# ============================================================
+# From cleaned continuous data to induced epochs
+# ============================================================
+
+AUTOREJECT_N_INTERPOLATE = (1, 2, 4, 8)   # NOT autoreject's wider default - see apply_autoreject
+AUTOREJECT_SEED = 11
+
+
+def build_experimental_epochs(raw_clean, params_dict, recording_bounds=None,
+                              desired_events=None):
+    """
+    The experimental epochs - made ONCE, after every continuous cleaning step.
+
+    ``reject_by_annotation=False`` DELIBERATELY. MNE's default would drop any epoch touching a
+    BAD annotation, and the muscle annotations are not class-neutral: a movement condition
+    generates more EMG than rest, so annotation-based dropping would remove MI trials
+    preferentially and bias the very contrast being measured. AutoReject decides instead, with
+    thresholds learned per sensor. What annotations WOULD have cost is counted and reported, so
+    the choice stays visible rather than implicit.
+
+    ``recording_bounds`` is ``[(name, t_start, t_stop), ...]`` in the concatenated timeline; it
+    becomes the ``recording`` metadata column that the induced transform and leave-one-recording
+    -out both need - file boundaries are not recoverable from concatenated epochs afterwards.
+    """
+    desired_events = desired_events or params_dict['desired_events']
+    events, event_id = mne.events_from_annotations(raw_clean, verbose='error')
+    wanted = {name: code for name, code in event_id.items() if name in desired_events}
+    if not wanted:
+        raise RuntimeError(f"none of {desired_events} present; found {sorted(event_id)}")
+
+    epochs = mne.Epochs(raw_clean, events, event_id=wanted,
+                        tmin=params_dict['epoch_tmin'], tmax=params_dict['epoch_tmax'],
+                        baseline=None, detrend=0, preload=True,
+                        reject_by_annotation=False, verbose='error')
+    onsets = epochs.events[:, 0] / raw_clean.info['sfreq'] - raw_clean.first_time
+    if recording_bounds:
+        names = []
+        for onset in onsets:
+            match = [name for name, start, stop in recording_bounds if start <= onset < stop]
+            names.append(match[0] if match else 'unknown')
+    else:
+        names = ['single'] * len(onsets)
+    epochs.metadata = pd.DataFrame({'recording': names, 'onset_s': onsets})
+
+    # what a reject_by_annotation=True run WOULD have dropped, for the accounting
+    spans = [(o, o + d) for o, d, desc in zip(raw_clean.annotations.onset,
+                                              raw_clean.annotations.duration,
+                                              raw_clean.annotations.description)
+             if str(desc).upper().startswith('BAD')]
+    touched = [any(start < onset + params_dict['epoch_tmax'] and
+                   onset + params_dict['epoch_tmin'] < stop for start, stop in spans)
+               for onset in onsets]
+    epochs.metadata['annotation_touched'] = touched
+    return epochs
+
+
+def _epoch_class_names(epochs):
+    """Class name per epoch, in order."""
+    inverse = {code: name for name, code in epochs.event_id.items()}
+    return [inverse[code] for code in epochs.events[:, 2]]
+
+
+def _rebuild(epochs, data):
+    """An EpochsArray carrying the same events, metadata and time base as ``epochs``."""
+    return mne.EpochsArray(data, epochs.info.copy(), events=epochs.events,
+                           event_id=epochs.event_id, tmin=epochs.tmin,
+                           metadata=epochs.metadata, verbose='error')
+
+
+def apply_autoreject(epochs, n_interpolate=AUTOREJECT_N_INTERPOLATE, seed=AUTOREJECT_SEED,
+                     n_jobs=1):
+    """
+    AutoReject as the final epoch-level pass. Returns ``(clean_epochs, report)``.
+
+    ONE model for the subject, fitted on every condition together, so the cleaning rule cannot
+    itself become condition-specific - a per-condition fit would learn different thresholds for
+    MI and for rest and quietly build a contrast out of the cleaning.
+
+    ``n_interpolate`` is capped rather than left at autoreject's wider default: "one electrode
+    was transiently contaminated in this trial" and "twenty electrodes were reconstructed and the
+    trial kept" are different claims, and the second is not acceptable when the result is a
+    spatial ERD map. ``random_state`` is fixed and reported because the fit cross-validates.
+    """
+    from autoreject import AutoReject
+
+    before = Counter(_epoch_class_names(epochs))
+    autoreject = AutoReject(n_interpolate=list(n_interpolate), random_state=seed,
+                            picks=mne.pick_types(epochs.info, eeg=True), n_jobs=n_jobs,
+                            verbose=False)
+    clean, log = autoreject.fit_transform(epochs, return_log=True)
+    after = Counter(_epoch_class_names(clean))
+    interpolated = None
+    if getattr(log, 'labels', None) is not None:
+        kept = ~log.bad_epochs
+        # label 2 is 'interpolated' in autoreject's reject log
+        interpolated = float(np.nanmean((log.labels[kept] == 2).sum(axis=1))) if kept.any() else 0.0
+    report = {
+        'n_interpolate': list(n_interpolate), 'random_state': seed,
+        'before': dict(before), 'after': dict(after),
+        'dropped': {name: before[name] - after.get(name, 0) for name in before},
+        'dropped_fraction': {name: (before[name] - after.get(name, 0)) / before[name]
+                             for name in before},
+        'annotation_touched': (int(epochs.metadata['annotation_touched'].sum())
+                               if epochs.metadata is not None
+                               and 'annotation_touched' in epochs.metadata else None),
+        'mean_channels_interpolated_per_kept_epoch': interpolated,
+    }
+    return clean, report
+
+
+def remove_recording_common_mode(epochs, column='recording'):
+    """
+    Subtract each recording's own mean epoch waveform.
+
+    A recording FIXED EFFECT, not session drift - the 1 Hz high-pass already handles temporal
+    drift. What this removes is whatever is time-locked and common to all conditions within one
+    recording. It uses no labels, so inside a recording it cannot change a class contrast: every
+    epoch loses the same waveform. It can only matter where recordings differ in surviving class
+    composition, which is what the verification checks.
+    """
+    if epochs.metadata is None or column not in epochs.metadata:
+        raise RuntimeError(f"epochs carry no '{column}' metadata; the recording effect cannot be "
+                           f"estimated (file boundaries are lost after concatenation)")
+    data = epochs.get_data(copy=True)
+    removed = {}
+    for name in epochs.metadata[column].unique():
+        mask = (epochs.metadata[column] == name).to_numpy()
+        mean_waveform = data[mask].mean(axis=0, keepdims=True)
+        data[mask] -= mean_waveform
+        removed[str(name)] = float(np.abs(mean_waveform).mean())
+    return _rebuild(epochs, data), removed
+
+
+def subtract_pooled_evoked(epochs):
+    """
+    Subtract each class's evoked, POOLED over all of the subject's recordings. Induced power.
+
+    Pooled rather than per recording: subtracting a class mean scales that class by (1 - 1/n)
+    (the identity full_epoch_batch documents), so with 15 MI against 10 rest trials per recording
+    the classes get different gains - 3.7% in power. Pooled (45 vs 30) it is 1.15%, and the mean
+    is estimated from 3-4x the trials, so less of its own noise lands in every epoch. The
+    residual is removed after the TFR by the n/(n-1) correction, where it belongs: there is no
+    induced POWER until the TFR exists.
+
+    Returns ``(epochs, counts)``, ``counts`` being the per-class n the correction needs.
+    """
+    data = epochs.get_data(copy=True)
+    names = np.array(_epoch_class_names(epochs))
+    counts = {}
+    for name in np.unique(names):
+        mask = names == name
+        data[mask] -= data[mask].mean(axis=0, keepdims=True)
+        counts[str(name)] = int(mask.sum())
+    return _rebuild(epochs, data), counts
+
+
+def induced_power_correction(counts):
+    """
+    The per-class factor ``n/(n-1)`` that debiases induced power. Applied AFTER the TFR.
+
+    Subtracting an estimated evoked leaves ``E[(x_i - xbar)^2] = (1 - 1/n) sigma^2``, so induced
+    power is biased low by ``(n-1)/n``, and unequally so when classes have unequal n. This is the
+    ordinary Bessel correction.
+
+    IT CANCELS under logratio and percent baseline normalisation - ``log10(cP / cP_base) =
+    log10(P / P_base)`` - so for the ERD maps and their cluster statistics it is a no-op. Apply it
+    only where ABSOLUTE induced power is compared across conditions with different trial counts,
+    and record it either way, with the post-AutoReject counts it came from.
+    """
+    return {name: (n / (n - 1) if n > 1 else float('nan')) for name, n in counts.items()}
+
+
+
+#%%
+# ============================================================
+# QC: did we remove a component that belongs to the dependent signal?
+# ============================================================
+
+# The CORE sensorimotor sites - where a mu/beta source actually peaks. Deliberately excludes
+# C5, C6, FC3 and FC4: those sit at the lateral edge of the central row, next to T7/T8, so
+# temporalis EMG peaks there routinely. Reviewed across this cohort (15 removed components
+# peaking at C5/C6/FC3/FC4): every one was a focal blob on the lateral rim, i.e. muscle or
+# electrode noise, and not one peaked on a core site. Watching the lateral row as well produced
+# only false alarms.
+CORE_SENSORIMOTOR = ('C3', 'C1', 'Cz', 'C2', 'C4', 'FC1', 'FC2', 'FCz',
+                     'CP1', 'CP2', 'CP3', 'CP4', 'CPz')
+EMG_HF_RATIO = 1.0        # mean power 30-100 Hz over 8-30 Hz; EMG sits above this
+MU_PEAK_RATIO = 1.3       # 8-13 Hz peak over the local 1/f trend; a rhythm sits above this
+
+
+def component_spectral_profile(sources, index, sfreq):
+    """
+    ``(hf_ratio, mu_peak)`` for one component's source time course.
+
+    The label is not the evidence; the spectrum is. EMG is broadband and RISES into 30-100 Hz,
+    so ``hf_ratio > 1``. A sensorimotor rhythm instead has a peak in 8-13 Hz over its own 1/f
+    trend, so ``mu_peak > 1``. A component that is low on the first and high on the second is
+    the one worth a human's attention, whatever ICLabel called it.
+    """
+    from scipy.signal import welch
+
+    freqs, psd = welch(sources[index], fs=sfreq, nperseg=int(4 * sfreq))
+    band = lambda lo, hi: psd[(freqs >= lo) & (freqs < hi)].mean()
+    mu_mask = (freqs >= 8) & (freqs <= 13)
+    trend = np.interp(freqs[mu_mask], [7, 14], [band(6, 8), band(13, 15)])
+    return float(band(30, 100) / band(8, 30)), float((psd[mu_mask] / trend).max())
+
+
+def flag_sensorimotor_removals(ica, label_dict, exclude, raw_ica,
+                               core=CORE_SENSORIMOTOR):
+    """
+    Removed components whose topography peaks on a CORE sensorimotor channel.
+
+    This is the standing check on the one risk automatic removal carries here: mu and beta over
+    the sensorimotor strip ARE the dependent signal, so a component of that origin must not
+    leave silently on an ICLabel probability. Each flagged component is reported with the
+    spectral profile that decides what it really is.
+
+    Returns ``[{component, label, probability, peak, hf_ratio, mu_peak, verdict}, ...]`` - empty
+    when nothing peaks on a core site, which is the expected case.
+    """
+    if not len(exclude):
+        return []
+    mixing, names = ica.get_components(), ica.ch_names
+    labels = list(label_dict['labels'])
+    probabilities = winning_probabilities(label_dict)
+    sources = ica.get_sources(raw_ica).get_data()
+    sfreq = raw_ica.info['sfreq']
+
+    flagged = []
+    for index in exclude:
+        peak = names[int(np.argmax(np.abs(mixing[:, index])))]
+        if peak not in core:
+            continue
+        hf_ratio, mu_peak = component_spectral_profile(sources, index, sfreq)
+        verdict = ('emg' if hf_ratio > EMG_HF_RATIO
+                   else 'rhythm?' if mu_peak > MU_PEAK_RATIO else 'unclear')
+        flagged.append({'component': int(index), 'label': labels[index],
+                        'probability': float(probabilities[index]), 'peak': peak,
+                        'hf_ratio': hf_ratio, 'mu_peak': mu_peak, 'verdict': verdict})
+    if flagged:
+        print(f"  !! {len(flagged)} removed component(s) peak on a CORE sensorimotor channel:")
+        for item in flagged:
+            print(f"     #{item['component']} {item['label']} p={item['probability']:.2f} "
+                  f"@{item['peak']} hf={item['hf_ratio']:.2f} mu={item['mu_peak']:.2f} "
+                  f"-> {item['verdict']}")
+        print("     Check the saved QC figure before trusting this subject's TFRs.")
+    return flagged
+
+
+def save_sensorimotor_qc_figure(ica, raw_ica, flagged, out_path, subject=''):
+    """Topography + source PSD for each core-peaking removal, so the flag can be adjudicated."""
+    if not flagged:
+        return None
+    from scipy.signal import welch
+
+    sources = ica.get_sources(raw_ica).get_data()
+    mixing = ica.get_components()
+    info = mne.pick_info(raw_ica.info, mne.pick_types(raw_ica.info, eeg=True))
+    n = len(flagged)
+    fig, axes = plt.subplots(2, n, figsize=(2.6 * n, 5.4), squeeze=False)
+    for column, item in enumerate(flagged):
+        index = item['component']
+        mne.viz.plot_topomap(mixing[:, index], info, axes=axes[0][column], show=False,
+                             contours=0, cmap='RdBu_r')
+        axes[0][column].set_title(
+            f"#{index} {item['label']}\n{item['peak']} p={item['probability']:.2f}\n"
+            f"{item['verdict']}", fontsize=9,
+            color='crimson' if item['verdict'] != 'emg' else 'black')
+        freqs, psd = welch(sources[index], fs=raw_ica.info['sfreq'],
+                           nperseg=int(4 * raw_ica.info['sfreq']))
+        axes[1][column].loglog(freqs[1:], psd[1:], lw=1)
+        axes[1][column].axvspan(8, 13, color='orange', alpha=.25)
+        axes[1][column].axvspan(30, 100, color='steelblue', alpha=.15)
+        axes[1][column].set_xlim(1, 120)
+        axes[1][column].grid(alpha=.3, which='both')
+        axes[1][column].set_title(f"hf {item['hf_ratio']:.2f} | mu {item['mu_peak']:.2f}",
+                                  fontsize=9)
+    fig.suptitle(f"{subject}: removed components peaking on a core sensorimotor channel "
+                 f"(orange = mu band, blue = 30-100 Hz)", fontsize=11)
+    fig.tight_layout()
+    Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out_path, dpi=140, bbox_inches='tight')
+    plt.close(fig)
+    print(f"  saved {Path(out_path).name}")
+    return out_path
+
+
+#%%
+# ============================================================
+# Stage 1, rebuilt: one subject, continuous, end to end
+# ============================================================
+
+TRANSIENT_PEAK_V = 300e-6     # annotate_amplitude peak-to-peak criterion
+TRANSIENT_MUSCLE_Z = 6.0      # robust z on the 110-140 Hz envelope
+ICA_LOW_PASS_HZ = 100.0       # the ICA copy only; ICLabel expects 1-100 Hz
+
+
+def _build_raw_base(subject, params_dict, paths, montage):
+    """
+    Every recording of one subject, annotated and filtered but NOT re-referenced, concatenated.
+
+    Pre-reference on purpose. ``set_eeg_reference`` excludes whatever sits in ``info['bads']``
+    AT THE TIME IT RUNS and rewrites the data, so a channel promoted later by pass 2 has already
+    leaked into every other channel at -1/N. Rebuilding the final decomposition therefore needs
+    an object that was never referenced - this one - rather than a patched copy of the working
+    data.
+
+    Returns ``(raw_base, bounds, per_recording)`` with ``bounds`` the (name, start, stop) spans
+    that become the ``recording`` metadata column.
+    """
+    raws, bounds, per_recording, offset = [], [], {}, 0.0
+    for xdf_file in subject_files(subject, paths):
+        raw = standardize_event_labels(
+            fix_channel_names_for_subject(read_raw_xdf(xdf_file), subject))
+        if 'ACC_X' in raw.ch_names:
+            raw.drop_channels(['ACC_X', 'ACC_Y', 'ACC_Z'])
+        # AddRefChannel comes from params_dict: hardcoding it False here is what kept FCz,
+        # the amplifier's online reference, out of the TFRs entirely. defer_avg_ref=True
+        # because this object must stay un-referenced until _reference_and_split (see the
+        # docstring above); the reconstructed channel is all-zeros until then.
+        raw, _ = apply_montage_and_reference(
+            raw, montage, {'AddRefChannel': params_dict.get('AddRefChannel', False),
+                           'PerformAvgRef': False, 'bad_electrodes': set()},
+            defer_avg_ref=True)
+        # the ANALYSIS filtering; the ICA copy adds its low-pass on top of this, so both share a
+        # high-pass and ica.apply sees consistent filter provenance
+        raw.filter(params_dict['LowPass'], None, verbose='error')
+        raw.notch_filter(50., skip_by_annotation=('edge', 'bad_acq_skip'), verbose='error')
+
+        edge = filter_edge_seconds(raw, params_dict['LowPass'], ICA_LOW_PASS_HZ)
+        breaks, n_breaks = annotate_long_breaks(
+            raw, params_dict['epoch_tmin'], params_dict['epoch_tmax'], edge)
+        raw.set_annotations(raw.annotations + breaks)
+        transients, persistent, _ = annotate_gross_transients(
+            raw, peak=TRANSIENT_PEAK_V, muscle_threshold=TRANSIENT_MUSCLE_Z)
+        raw.set_annotations(raw.annotations + transients)
+
+        duration = float(raw.times[-1])
+        bounds.append((xdf_file.name, offset, offset + duration))
+        per_recording[xdf_file.name] = {
+            'seconds': duration, 'n_breaks': n_breaks,
+            'break_s': float(breaks.duration.sum()),
+            'transient_s': float(transients.duration.sum()),
+            'annotated_fraction': float((breaks.duration.sum() + transients.duration.sum())
+                                        / duration),
+            'amplitude_persistent': persistent,
+            'filter_edge_s': round(edge, 3)}
+        offset += duration
+        raws.append(raw)
+    raw_base = mne.concatenate_raws(raws, verbose='error') if len(raws) > 1 else raws[0]
+    return raw_base, bounds, per_recording
+
+
+def _reference_and_split(raw_base, bad_channels, params_dict):
+    """
+    ``(raw_work, raw_ica)`` from a pre-reference object and a bad set.
+
+    Both derive from the SAME reference, computed over the good channels only, so the ICA
+    solution and the data it is applied to share a channel space - only the filtering differs.
+    The ICA copy drops the bads outright (rather than leaving them in ``info['bads']``) and is
+    asserted clean, because ``ICA.fit`` silently skips ``info['bads']`` and a channel left there
+    would never reach the decomposition.
+    """
+    raw_work = raw_base.copy()
+    raw_work.info['bads'] = list(bad_channels)
+    raw_work.set_eeg_reference('average', verbose='error')
+
+    raw_ica = raw_work.copy()
+    if bad_channels:
+        raw_ica.drop_channels(list(bad_channels))
+    raw_ica.filter(None, ICA_LOW_PASS_HZ, verbose='error')
+    assert raw_ica.info['bads'] == [], (
+        f"raw_ica still marks {raw_ica.info['bads']} bad; ICA.fit would skip those channels")
+    return raw_work, raw_ica
+
+
+def prepare_subject_continuous(subject, params_dict=None, tfr_params=None, paths=None,
+                               force=False, save=True):
+    """
+    Stage 1, rebuilt around continuous Raw. Returns the induced epochs and a provenance dict.
+
+    The order is the whole point, so it is spelled out::
+
+        raw_base (annotated, filtered, NOT referenced)
+          -> raw_work (bads marked, average reference)  -> raw_ica (bads dropped, + low-pass)
+          -> extended infomax + ICLabel -> auto-exclusions -> apply to raw_work
+          -> pass-2 adjudication of suspects only
+          -> if the bad set grew: rebuild from raw_base and refit ICA ONCE
+          -> interpolate -> average reference -> epochs (made once)
+          -> AutoReject -> average reference -> recording common mode -> pooled evoked
+          -> induced epochs, plus the n/(n-1) factors for whoever needs absolute power
+
+    Nothing here computes a TFR: that is the next stage, which reads the cache this writes.
+    """
+    paths = paths or project_paths()
+    params_dict = params_dict or default_params()
+    tfr_params = tfr_params or default_tfr_params()
+    cache = _cache_paths(subject, paths)
+    if cache.induced.exists() and not force:
+        print(f"[{subject}] cache hit: {cache.induced.name}")
+        return mne.read_epochs(cache.induced, preload=True, verbose='error'), json.loads(
+            cache.meta.read_text()) if cache.meta.exists() else {}
+
+    from .bad_channels import (BAD_CHANNEL_POLICY, CONFIG_NAME as CHANNEL_CONFIG_NAME,
+                               adjudicate_suspects, channel_states)
+
+    started = time.time()
+    states = channel_states(load_channel_evidence(paths, CHANNEL_CONFIG_NAME)[subject])
+    print(f"[{subject}] permanent {states['permanent_bad_preica'] or '-'} | eye-provisional "
+          f"{states['provisional_eye_bad'] or '-'} | {len(states['suspect'])} suspect, "
+          f"{len(states['strong_suspect'])} strong")
+
+    montage = load_montage(paths.root)
+    raw_base, bounds, per_recording = _build_raw_base(subject, params_dict, paths, montage)
+    raw_work, raw_ica = _reference_and_split(raw_base, states['permanent_bad_preica'], params_dict)
+
+    auto_threshold = tfr_params.get('iclabel_auto_threshold', ICLABEL_AUTO_THRESHOLD)
+    rank = ica_rank(raw_ica, n_good=len(raw_ica.copy().pick('eeg', verbose='error').ch_names))
+    ica, label_dict = fit_ica_continuous(raw_ica, tfr_params, n_components=rank)
+    exclude, review = iclabel_auto_exclusions(label_dict, auto_threshold=auto_threshold)
+    print(summarize_iclabel(label_dict, exclude, review))
+    raw_qc = raw_ica          # the ICA's own input, for the sensorimotor QC below
+    del raw_ica
+
+    ica.exclude = list(exclude)
+    raw_clean = ica.apply(raw_work.copy(), verbose='error')
+
+    verdicts, pass2 = adjudicate_suspects(raw_clean, states)
+    promoted = sorted(channel for channel, verdict in verdicts.items() if verdict == 'bad')
+    final_bads = sorted(set(states['permanent_bad_preica']) | set(promoted))
+    refitted = bool(set(final_bads) != set(states['permanent_bad_preica']))
+    print(f"[{subject}] pass 2 promoted {promoted or 'nothing'} -> final bads "
+          f"{final_bads or 'none'}")
+
+    if refitted:
+        # From raw_base, NEVER from raw_clean: refitting on ICA-cleaned data would estimate the
+        # 'final' decomposition on data the provisional one had already altered. And the
+        # reference must be recomputed, since the promoted channel contributed to the old one.
+        print(f"[{subject}] bad set grew -> one refit from the pre-reference data")
+        del raw_clean
+        raw_work, raw_ica = _reference_and_split(raw_base, final_bads, params_dict)
+        rank = ica_rank(raw_ica, n_good=len(raw_ica.copy().pick('eeg', verbose='error').ch_names))
+        ica, label_dict = fit_ica_continuous(raw_ica, tfr_params, n_components=rank)
+        exclude, review = iclabel_auto_exclusions(label_dict, auto_threshold=auto_threshold)
+        print(summarize_iclabel(label_dict, exclude, review))
+        del raw_qc
+        raw_qc = raw_ica
+        del raw_ica
+        ica.exclude = list(exclude)
+        raw_clean = ica.apply(raw_work.copy(), verbose='error')
+    del raw_base, raw_work
+
+    sensorimotor_flags = flag_sensorimotor_removals(ica, label_dict, exclude, raw_qc)
+    if sensorimotor_flags:
+        save_sensorimotor_qc_figure(
+            ica, raw_qc, sensorimotor_flags,
+            subject_figure_dir(subject, 'ICA', paths) / 'sensorimotor_removals.png',
+            subject)
+    del raw_qc
+
+    if final_bads:
+        raw_clean.info['bads'] = list(final_bads)
+        raw_clean.interpolate_bads(reset_bads=True, mode='accurate', verbose='error')
+    n_eeg = len(raw_clean.copy().pick('eeg', verbose='error').ch_names)
+    assert raw_clean.info['bads'] == [], f"bads survived interpolation: {raw_clean.info['bads']}"
+    assert n_eeg == len(params_dict['Electorde_Group']), (
+        f"{n_eeg} EEG channels after interpolation, expected "
+        f"{len(params_dict['Electorde_Group'])} - group stacking needs them all back")
+    raw_clean.set_eeg_reference('average', verbose='error')
+
+    epochs = build_experimental_epochs(raw_clean, params_dict, recording_bounds=bounds)
+    assert_breaks_clear_of_epochs(raw_clean, epochs.events, params_dict['epoch_tmin'],
+                                  params_dict['epoch_tmax'])
+    epochs = remap_epoch_events_to_standard(epochs, standard_event_id,
+                                            params_dict['desired_events'])
+    del raw_clean
+
+    clean, autoreject_report = apply_autoreject(epochs)
+    clean.set_eeg_reference('average', verbose='error')   # AutoReject interpolated per epoch
+    clean, recording_effect = remove_recording_common_mode(clean)
+    induced, counts = subtract_pooled_evoked(clean)
+    correction = induced_power_correction(counts)
+    print(f"[{subject}] trials {autoreject_report['before']} -> {autoreject_report['after']}; "
+          f"n/(n-1) {({k: round(v, 4) for k, v in correction.items()})}")
+
+    meta = {
+        'subject': subject,
+        'built': date.today().isoformat(),
+        'files': [{'name': f.name, 'size': f.stat().st_size}
+                  for f in subject_files(subject, paths)],
+        'params': _meta_params(params_dict),
+        'params_fingerprint': _params_fingerprint(_meta_params(params_dict)),
+        'bad_channel_policy': BAD_CHANNEL_POLICY,
+        'channels': {'pass1_permanent': states['permanent_bad_preica'],
+                     'eye_provisional': states['provisional_eye_bad'],
+                     'suspect': states['suspect'], 'strong_suspect': states['strong_suspect'],
+                     'pass2_promoted': promoted, 'final_bads': final_bads,
+                     'pass2_detail': pass2.get('per_channel', {})},
+        'ica': {'method': 'infomax-extended', 'n_components': int(rank),
+                'refitted_after_pass2': refitted,
+                'exclude': [int(index) for index in exclude],
+                'labels': list(label_dict['labels']),
+                'probabilities': [float(p) for p in winning_probabilities(label_dict)],
+                'borderline': [[int(i), lab, float(p)] for i, lab, p in review],
+                'sensorimotor_flags': sensorimotor_flags,
+                'auto_threshold': auto_threshold,
+                'review_threshold': ICLABEL_REVIEW_THRESHOLD,
+                'source': 'iclabel-auto'},
+        'autoreject': autoreject_report,
+        'induced': {'recording_common_mode': recording_effect, 'counts': counts,
+                    'power_correction': correction,
+                    'note': 'n/(n-1) applies to ABSOLUTE power only; it cancels under logratio'},
+        'per_recording': per_recording,
+        'runtime_min': round((time.time() - started) / 60, 1),
+    }
+    if save:
+        paths.cache.mkdir(parents=True, exist_ok=True)
+        induced.save(cache.induced, overwrite=True, verbose='error')
+        ica.save(cache.continuous_ica, overwrite=True, verbose='error')
+        cache.continuous_iclabel.write_text(json.dumps(meta['ica'], indent=1))
+        cache.channels.write_text(json.dumps(meta['channels'], indent=1))
+        # NOT configs/ica_exclusions.json: that file holds the HUMAN decisions for the stage-1
+        # pipeline, and writing automatic entries into it destroys them (it did, once, for S03).
+        record_auto_exclusions(subject, exclude, meta, paths)
+        cache.continuous_meta.write_text(json.dumps(meta, indent=1))
+        print(f"[{subject}] saved {cache.induced.name}, {cache.ica.name} "
+              f"({meta['runtime_min']} min)")
+    return induced, meta
+
+
+def load_channel_evidence(paths=None, config_name=None):
+    """The bad-channel scan, as written by ``src/bad_channels.scan_cohort``."""
+    paths = paths or project_paths()
+    if config_name is None:
+        from .bad_channels import CONFIG_NAME as config_name
+    path = Path(paths.root) / 'configs' / config_name
+    if not path.exists():
+        raise RuntimeError(f"{path} is missing: run the bad-channel scan (src/bad_channels.py) "
+                           f"before preparing subjects - the TFR pipeline decides its channel "
+                           f"states from it.")
+    return {subject: entry for subject, entry in json.loads(path.read_text()).items()
+            if not subject.startswith('_')}
+
+
 def fit_subject_ica(epochs, tfr_params=None):
     """
     Fit ICA on the epoch data and classify the components with ICLabel.
@@ -684,6 +1706,15 @@ def fit_subject_ica(epochs, tfr_params=None):
     raw_from_epochs = epochs_to_continuous_raw(epochs)
     # One rank is lost to the average reference, so that is the ceiling by default.
     n_components = tfr_params.get('ica_n_components') or len(epochs.ch_names) - 1
+
+    # PerformAsr does NOT need a lower count than that. The worry would be that ASR,
+    # which rebuilds its rejected subspaces by projection, leaves the data below full
+    # rank and so hands FastICA more components than there is rank to support. It does
+    # not: measured on S03_MI1, the smallest relative singular value moves from 1e-12
+    # (the average reference's own null space) to 3e-8 with ASR on, i.e. the rank is
+    # 63 either way - different windows lose different subspaces, so globally the data
+    # still spans everything. Nothing to cap. (mne.compute_rank is no help here in any
+    # case: it reports 64 on both, missing even the average reference's lost rank.)
 
     print(f"Fitting ICA ({n_components} components, {tfr_params['ica_method']}, "
           f"seed {tfr_params['ica_random_state']}) on "
@@ -755,6 +1786,11 @@ def prepare_subject(subject, force=False, show=True, params_dict=None, tfr_param
         cache.meta.write_text(json.dumps(
             _build_meta(subject, files, epochs, params_dict), indent=1))
 
+    if params_dict.get('PerformAsr'):
+        print(f"[{subject}] note: ASR ran before this ICA "
+              f"(cutoff {params_dict.get('asr_cutoff')} SD), so the components below "
+              f"were fitted on ASR-cleaned data.")
+
     suggested = iclabel_suggested_exclusions(label_dict['labels'],
                                              tfr_params['iclabel_exclude_labels'])
     ica_dir = subject_figure_dir(subject, 'ICA', paths)
@@ -809,6 +1845,49 @@ def load_ica_exclusions(paths=None):
     if not path.exists():
         return {}
     return json.loads(path.read_text())
+
+
+
+AUTO_EXCLUSIONS_NAME = 'ica_exclusions_auto.json'
+
+
+def auto_exclusions_path(paths=None):
+    """``configs/ica_exclusions_auto.json``, or ``..._<cache_label>.json`` for a labelled cache."""
+    paths = paths or project_paths()
+    label = getattr(paths, 'cache_label', None)
+    name = (AUTO_EXCLUSIONS_NAME if not label
+            else AUTO_EXCLUSIONS_NAME.replace('.json', f'_{label}.json'))
+    return paths.configs / name
+
+
+def record_auto_exclusions(subject, exclude, meta, paths=None):
+    """
+    Write the AUTOMATIC ICLabel exclusions, to their own file.
+
+    Separate from ``configs/ica_exclusions.json`` on purpose. That file is the record of
+    somebody sitting down and looking at every component for the stage-1 pipeline; these are a
+    rule's output for a different pipeline, fitted on different data with a different algorithm,
+    so the indices are not even comparable. Merging the two would silently destroy the reviewed
+    decisions - which is exactly what happened to S03 before this existed.
+    """
+    paths = paths or project_paths()
+    path = auto_exclusions_path(paths)
+    registry = json.loads(path.read_text()) if path.exists() else {}
+    registry[subject] = {
+        'exclude': sorted(int(index) for index in exclude),
+        'labels': meta['ica']['labels'],
+        'probabilities': meta['ica']['probabilities'],
+        'borderline': meta['ica']['borderline'],
+        'sensorimotor_flags': meta['ica']['sensorimotor_flags'],
+        'refitted_after_pass2': meta['ica']['refitted_after_pass2'],
+        'auto_threshold': meta['ica']['auto_threshold'],
+        'bad_channel_policy': meta['bad_channel_policy'],
+        'params_fingerprint': meta['params_fingerprint'],
+        'source': 'iclabel-auto',
+        'written': date.today().isoformat(),
+    }
+    path.write_text(json.dumps(dict(sorted(registry.items())), indent=1))
+    return registry[subject]
 
 
 def record_exclusions(subject, exclude, note='', paths=None):
@@ -873,9 +1952,10 @@ def review_status(paths=None, verbose=True):
         rows.append({
             'subject': subject,
             'n_files': len(subject_files(subject, paths)),
-            'cached': cache.epochs.exists() and cache.ica.exists(),
+            'cached': ((cache.epochs.exists() and cache.ica.exists())
+                       or cache.induced.exists()),
             'reviewed': entry is not None,
-            'n_excluded': len(entry['exclude']) if entry else None,
+            'n_excluded': len((entry or {}).get('exclude') or []) if entry else None,
             # None = nothing to compare (an old entry, or no cache); True = the review
             # was made against params the cache no longer holds, so stage 3 will refuse.
             'stale_review': (None if entry is None or reviewed_fp is None
@@ -916,10 +1996,27 @@ def review_status(paths=None, verbose=True):
 # ============================================================
 
 
-def _savefig(fig, path, paths=None, tfr_params=None):
-    """Save one figure, keeping its own background (plot_topo sets its own facecolor)."""
+def _savefig(fig, path, paths=None, tfr_params=None, attempts=4, pause_s=1.5):
+    """
+    Save one figure, keeping its own background (plot_topo sets its own facecolor).
+
+    RETRIED, because this is Windows. A freshly created PNG is occasionally held for a moment
+    by something outside this process - an indexer, a virus scanner, an open image viewer - and
+    ``savefig`` then fails with ``OSError: [Errno 22] Invalid argument``. It happened twice in
+    one session, on different files, and cost a 19-subject batch its last subject. The write is
+    idempotent, so retrying costs nothing and turns a fatal error back into a pause.
+    """
     dpi = (tfr_params or default_tfr_params())['figure_dpi']
-    fig.savefig(path, dpi=dpi, bbox_inches='tight', facecolor=fig.get_facecolor())
+    for attempt in range(1, attempts + 1):
+        try:
+            fig.savefig(path, dpi=dpi, bbox_inches='tight', facecolor=fig.get_facecolor())
+            break
+        except OSError as err:
+            if attempt == attempts:
+                raise
+            print(f"  !! could not write {Path(path).name} ({err}); retry {attempt}/{attempts - 1}"
+                  f" in {pause_s}s")
+            time.sleep(pause_s)
     paths = paths or project_paths()
     print(f"  saved {path.relative_to(paths.root)}")
     return path
@@ -984,9 +2081,22 @@ def save_contrast_figures(tfrs, subject, out_dir, paths=None, tfr_params=None):
     """
     Joint plot of every pairwise condition difference.
 
-    Both TFRs are already baselined against the same window, so the difference needs no
-    further correction. How to READ it depends on ``mode``: under 'logratio' the difference is
-    the log ratio between the conditions, independent of the baseline; under 'percent'
+    Both TFRs are baselined against the same WINDOW - which is not the same as against
+    the same VALUE. apply_baseline runs inside the per-event loop in
+    compute_subject_tfrs, so each condition is divided by its OWN baseline mean, and
+    under 'logratio'
+
+        log(P1/B1) - log(P2/B2) = log(P1/P2) - log(B1/B2)
+
+    leaves a residual log(B1/B2) that is CONSTANT IN TIME across the whole epoch. A
+    baseline-period difference between the conditions therefore reappears as a flat
+    offset in every contrast drawn from this tree, and in every group test built on it.
+    compute_subject_trial_power pools the baseline across conditions for exactly this
+    reason - see its docstring, third paragraph.
+
+    The difference still needs no further correction - it is the same subtraction the
+    group contrasts use. How to READ it depends on ``mode``: under 'logratio' the difference is
+    the log ratio between the conditions, up to that log(B1/B2) offset; under 'percent'
     it is the difference of two fractional changes, still expressed relative to that
     baseline.
     """
@@ -1036,18 +2146,59 @@ def _assert_review_current(subject, entry, paths):
             f"prepare_subject('{subject}') and record_exclusions('{subject}', [...]).")
 
 
-def compute_subject_tfrs(subject, save_h5=True, save_figs=True, save_contrasts=True,
-                         params_dict=None, tfr_params=None, paths=None):
+def _prepare_tfr_epochs(subject, params_dict, tfr_params, paths):
     """
-    Stage 3 for one subject: apply the recorded ICA exclusions to the cached epochs,
-    convert to CSD, and compute + save one baselined TFR per condition.
+    The cached epochs, cleaned and ready for a TFR: picked, CSD, low-pass.
 
-    Returns ``{event: AverageTFR}``.
+    Everything stage 3 does before ``tfr_multitaper``, factored out because
+    ``compute_subject_trial_power`` needs the identical starting point. If the two
+    reproduced this by hand they could drift - a different pick order, a missed CSD -
+    and the per-trial power would silently stop describing the same signal as the
+    AverageTFRs it is compared against.
+
+    TWO SOURCES, and which one is used decides what still has to be done here:
+
+    ``<subject>_induced-epo.fif``   the continuous pipeline's output. ICA is already applied,
+                                   the bad channels are already interpolated, AutoReject has
+                                   already run and the recording and class means are already
+                                   subtracted. Applying an ICA again, or centering again, would
+                                   be doing each of those twice - so this path does NEITHER.
+    ``<subject>_pre_ica-epo.fif``   the stage-1 cache, which still needs the recorded ICA
+                                   exclusions applied. The historical path, kept so old trees
+                                   remain reproducible.
+
+    CSD stays here in both cases: it belongs after interpolation and the final average
+    reference, and before the TFR.
+
+    Returns ``(epochs, ica, entry, cache)``; the last three are what the ICLabel figure needs,
+    and are ``None`` on the continuous path, which has no human-recorded entry to show.
     """
-    paths = paths or project_paths()
-    params_dict = params_dict or default_params()
-    tfr_params = tfr_params or default_tfr_params()
     cache = _cache_paths(subject, paths)
+
+    if cache.induced.exists():
+        meta = (json.loads(cache.continuous_meta.read_text())
+                if cache.continuous_meta.exists() else {})
+        print(f"[{subject}] continuous pipeline cache: ICA, interpolation, AutoReject and the "
+              f"induced transform are already applied")
+        if meta:
+            ica_meta = meta.get('ica', {})
+            print(f"  {ica_meta.get('n_components')} components, "
+                  f"{len(ica_meta.get('exclude', []))} removed"
+                  f"{' (refitted after pass 2)' if ica_meta.get('refitted_after_pass2') else ''}"
+                  f"; final bads {meta.get('channels', {}).get('final_bads') or 'none'}")
+            if ica_meta.get('sensorimotor_flags'):
+                print(f"  !! {len(ica_meta['sensorimotor_flags'])} removed component(s) peaked "
+                      f"on a core sensorimotor channel - see the subject's ICA QC figure")
+        epochs = mne.read_epochs(cache.induced, preload=True, verbose='error')
+        epochs = _pick_csd_lowpass(epochs, params_dict, tfr_params, subject)
+        # same shape as a recorded entry, so status tables and provenance keep working; 'ica'
+        # is None because nothing here applies one - it was applied upstream, on continuous data
+        entry = {'exclude': (meta.get('ica') or {}).get('exclude', []),
+                 'note': f"iclabel-auto (continuous pipeline, {meta.get('bad_channel_policy')})",
+                 'reviewed': meta.get('built'),
+                 'params_fingerprint': meta.get('params_fingerprint'),
+                 'source': 'iclabel-auto', 'continuous_meta': meta}
+        return epochs, None, entry, cache
 
     if not (cache.epochs.exists() and cache.ica.exists()):
         raise FileNotFoundError(
@@ -1071,15 +2222,43 @@ def compute_subject_tfrs(subject, save_h5=True, save_figs=True, save_contrasts=T
           f"  ({entry.get('note') or 'no note'}, reviewed {entry.get('reviewed')})")
     epochs = apply_ica_to_epochs(ica, epochs)
 
+    epochs = _pick_csd_lowpass(epochs, params_dict, tfr_params, subject)
+    return epochs, ica, entry, cache
+
+
+def _pick_csd_lowpass(epochs, params_dict, tfr_params, subject=''):
+    """Pick the electrode group, apply CSD, low-pass. Shared by both cache paths."""
     picks = [elec for elec in params_dict['Electorde_Group'] if elec in epochs.ch_names]
+    missing = [elec for elec in params_dict['Electorde_Group'] if elec not in epochs.ch_names]
+    if missing:
+        print(f"  !! {subject} is missing {missing} - its TFRs will not stack with the others")
     epochs.pick(picks)
 
     print(f"[{subject}] applying current source density...")
     epochs = mne.preprocessing.compute_current_source_density(epochs)
     epochs.filter(None, tfr_params['lowpass'], method=params_dict['filter_method'])
+    return epochs
 
-    # Document what was actually removed, alongside the pre-decision figure
-    if save_figs:
+
+def compute_subject_tfrs(subject, save_h5=True, save_figs=True, save_contrasts=True,
+                         params_dict=None, tfr_params=None, paths=None):
+    """
+    Stage 3 for one subject: apply the recorded ICA exclusions to the cached epochs,
+    convert to CSD, and compute + save one baselined TFR per condition.
+
+    Returns ``{event: AverageTFR}``.
+    """
+    paths = paths or project_paths()
+    params_dict = params_dict or default_params()
+    tfr_params = tfr_params or default_tfr_params()
+    epochs, ica, entry, cache = _prepare_tfr_epochs(subject, params_dict, tfr_params,
+                                                    paths)
+
+    # Document what was actually removed, alongside the pre-decision figure. Only the stage-1
+    # path can draw this: it is the figure a human's decision was made against, and the
+    # continuous pipeline has no such decision - its equivalent QC is the sensorimotor-removal
+    # figure written when the components were chosen.
+    if save_figs and ica is not None:
         stored = json.loads(cache.iclabel.read_text()) if cache.iclabel.exists() else None
         if stored is not None:
             ica.labels_scores_ = np.asarray(stored['scores'])
@@ -1112,6 +2291,21 @@ def compute_subject_tfrs(subject, save_h5=True, save_figs=True, save_contrasts=T
             decim=tfr_params['decim'],
             n_jobs=tfr_params['n_jobs'],
         )
+        # BASELINE NORMALISATION. Each (channel, frequency) is divided by its own mean power
+        # over the baseline window and logged, so every frequency is expressed as a proportional
+        # change from its own pre-cue level. That is NOT the same as removing the 1/f slope:
+        # aperiodic activity remains, so 10 Hz and 30 Hz become comparable as proportional
+        # changes but not in physiological specificity or SNR, and a condition difference in
+        # background power still affects the apparent size of an oscillatory change.
+        #
+        # average=True means trial power is averaged BEFORE the log, so no Jensen gap is
+        # introduced across trials. A gap does remain across baseline TIMES - the mean of
+        # log10(P/B) over the baseline window is <= 0 by concavity - measured on this cohort at
+        # -0.0022 logratio (-0.50% in power) and, importantly, condition-dependent
+        # (MiddleHand -0.0019, FixatedRest -0.0027). Averaging first therefore does not
+        # establish the absence of every finite-sample bias involving a logarithm; see
+        # tfr_stats.baseline_diagnostics, which records it per cell. Newer MNE offers
+        # 'meanlogratio', which subtracts the mean log baseline instead; 1.6.1 does not have it.
         tfr.apply_baseline(tfr_params['baseline'], mode=tfr_params['mode'])
         tfrs[event] = tfr
 
@@ -1129,6 +2323,284 @@ def compute_subject_tfrs(subject, save_h5=True, save_figs=True, save_contrasts=T
     return tfrs
 
 
+#%%
+# ============================================================
+# Per-trial band power (stage 4c input)
+# ============================================================
+# dPCA needs trial-resolved data to cross-validate its regularizer and to run a
+# condition-shuffle test. Every TFR above is average=True, so this is a second pass.
+
+
+_TRIAL_POWER_KEYS = ('freqs', 'n_cycles', 'time_bandwidth', 'decim', 'lowpass',
+                     'baseline', 'dpca_window', 'dpca_bands', 'bands')
+
+# The preprocessing keys _prepare_tfr_epochs consumes. Narrower than
+# _TFR_LIVE_PREPROCESSING because the figure and window settings do not reach the
+# cached array.
+_TRIAL_LIVE_PREPROCESSING = ('desired_events', 'Electorde_Group', 'PerformAvgRef',
+                             'AddRefChannel', 'CenterByClass', 'CenterMode', 'PerformCsd',
+                             'PerformAsr', 'filter_method', 'LowPass', 'HighPass',
+                             'epoch_tmin', 'epoch_tmax')
+
+
+def _trial_power_fingerprint(params_dict, tfr_params):
+    """Hash of every setting the cached per-trial power actually depends on."""
+    payload = {
+        'tfr': {key: jsonable(tfr_params[key]) for key in _TRIAL_POWER_KEYS},
+        'pre': {key: jsonable(params_dict.get(key)) for key in _TRIAL_LIVE_PREPROCESSING},
+    }
+    return hashlib.md5(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def _trial_power_path(subject, paths=None):
+    paths = paths or project_paths()
+    return paths.cache / f'{subject}_trialpower.npz'
+
+
+def compute_subject_trial_power(subject, save=True, force=False, params_dict=None,
+                                tfr_params=None, paths=None):
+    """
+    Per-trial log band power for one subject, ``(n_trials, n_ch, n_bands, n_times)``.
+
+    Stage 4c's input. Runs the same cleaning as stage 3 (via ``_prepare_tfr_epochs``)
+    and the same multitaper settings, but with ``average=False``.
+
+    THREE THINGS ABOUT THIS ARE NOT OBVIOUS.
+
+    *The full per-trial TFR is never persisted.* At 165 trials x 64 channels x 31
+    frequencies x 551 samples it is 1.4 GB a subject. Each condition is reduced to
+    bands and cropped to ``dpca_window`` as soon as it is computed and the TFR is
+    dropped, so the peak is one condition (~400 MB) rather than four.
+
+    *The baseline is pooled across conditions, at subject level.* A per-trial baseline
+    injects the baseline window's own noise into every trial it divides; a per-condition
+    baseline lets a baseline difference between conditions come back out as a condition
+    effect, which is exactly the thing stage 4c is measuring. Pooling holds the
+    reference fixed while leaving single-trial variability intact. As in MNE's
+    ``logratio`` the denominator is the ARITHMETIC mean power over the baseline window,
+    logged afterwards.
+
+    *The trial mean of this does not equal the stage-3 AverageTFR.* Stage 3 averages
+    power across trials and then takes the log; this logs each trial and leaves the
+    averaging to the caller. log(mean) != mean(log) - Jensen's inequality, and the gap
+    grows with trial-to-trial variance. That is deliberate: a linear decomposition
+    wants the log, where power is roughly additive and roughly Gaussian. The agreement
+    that IS checkable, and that ``verify_trial_power`` checks, is at the raw-power
+    stage, before either log.
+
+    Returns a namespace with ``power, labels, times, ch_names, band_names, info``.
+    """
+    paths = paths or project_paths()
+    params_dict = params_dict or default_params()
+    tfr_params = tfr_params or default_tfr_params()
+    out_path = _trial_power_path(subject, paths)
+    fingerprint = _trial_power_fingerprint(params_dict, tfr_params)
+
+    if out_path.exists() and not force:
+        cached = load_subject_trial_power(subject, paths=paths, fingerprint=fingerprint,
+                                          strict=False)
+        if cached is not None:
+            print(f"[{subject}] per-trial power: reusing cache "
+                  f"{out_path.relative_to(paths.root)}")
+            return cached
+
+    epochs, _, _, _ = _prepare_tfr_epochs(subject, params_dict, tfr_params, paths)
+    n_cycles = resolve_n_cycles(tfr_params)
+    bands = resolve_dpca_bands(tfr_params)
+    freqs = np.asarray(tfr_params['freqs'], dtype=float)
+
+    base_lo, base_hi = tfr_params['baseline']
+    win_lo, win_hi = tfr_params['dpca_window']
+
+    # Accumulated over every condition before anything is divided by it.
+    baseline_sum = None
+    baseline_count = 0
+    log_power, labels, times, ch_names = {}, [], None, None
+
+    for event in params_dict['desired_events']:
+        if event not in epochs.event_id:
+            print(f"  !! WARNING: [{subject}] has no '{event}' epochs — skipping it.")
+            continue
+        print(f"[{subject}] per-trial TFR for {event} "
+              f"({len(epochs[event])} epochs)...")
+        tfr = tfr_multitaper(
+            epochs[event],
+            freqs=freqs,
+            n_cycles=n_cycles,
+            time_bandwidth=tfr_params['time_bandwidth'],
+            use_fft=True,
+            return_itc=False,
+            average=False,
+            decim=tfr_params['decim'],
+            n_jobs=tfr_params['n_jobs'],
+        )
+        if times is None:
+            times, ch_names = tfr.times, list(tfr.ch_names)
+            info = tfr.info.copy()
+        base_mask = (tfr.times >= base_lo) & (tfr.times <= base_hi)
+        win_mask = (tfr.times >= win_lo) & (tfr.times <= win_hi)
+        if not base_mask.any():
+            raise ValueError(f"baseline {tfr_params['baseline']} selects no samples.")
+
+        # (n_ch, n_freqs), summed over trials AND baseline samples
+        contribution = tfr.data[..., base_mask].sum(axis=(0, 3))
+        baseline_sum = contribution if baseline_sum is None else baseline_sum + contribution
+        baseline_count += tfr.data.shape[0] * int(base_mask.sum())
+
+        log_power[event] = np.log10(tfr.data[..., win_mask]).astype(np.float32)
+        labels += [event] * tfr.data.shape[0]
+        del tfr
+
+    if not log_power:
+        raise RuntimeError(f"[{subject}] has none of {params_dict['desired_events']}.")
+
+    log_baseline = np.log10(baseline_sum / baseline_count).astype(np.float32)
+    win_mask = (times >= win_lo) & (times <= win_hi)
+    band_names = list(bands)
+    band_index = [np.flatnonzero((freqs >= lo) & (freqs <= hi))
+                  for lo, hi in (bands[name] for name in band_names)]
+    for name, idx in zip(band_names, band_index):
+        if not len(idx):
+            raise ValueError(f"dpca band {name!r} matched no estimated frequency; "
+                             f"check_tfr_params should have caught this.")
+
+    # logratio, then averaged within each band - the same order as stage 3's
+    # apply_baseline followed by tfr_group.band_map, so a band means the same thing here
+    # as it does on every other figure.
+    stacked = []
+    for event in log_power:
+        ratio = log_power[event] - log_baseline[None, :, :, None]
+        stacked.append(np.stack([ratio[:, :, idx, :].mean(axis=2)
+                                 for idx in band_index], axis=2))
+    power = np.concatenate(stacked).astype(np.float32)
+
+    result = SimpleNamespace(
+        power=power, labels=np.array(labels), times=times[win_mask],
+        ch_names=ch_names, band_names=band_names, info=info,
+        fingerprint=fingerprint, subject=subject)
+
+    if save:
+        np.savez(out_path, power=power, labels=np.array(labels),
+                 times=times[win_mask], ch_names=np.array(ch_names),
+                 band_names=np.array(band_names), fingerprint=fingerprint)
+        print(f"  saved {out_path.relative_to(paths.root)}  "
+              f"{power.shape}  {power.nbytes / 1e6:.0f} MB")
+    return result
+
+
+def load_subject_trial_power(subject, paths=None, fingerprint=None, strict=True):
+    """
+    Read a cached per-trial power file, refusing one built under different settings.
+
+    ``strict=False`` returns None instead of raising, which is what
+    ``compute_subject_trial_power`` wants when it is deciding whether to recompute.
+    ``info`` is not cached (an mne.Info does not round-trip through npz); stage 4c takes
+    the montage from the stage-3 TFRs, which cover the same channels.
+    """
+    paths = paths or project_paths()
+    path = _trial_power_path(subject, paths)
+    if not path.exists():
+        if strict:
+            raise FileNotFoundError(
+                f"No per-trial power for '{subject}' at {path}. Run "
+                f"compute_subject_trial_power('{subject}') first.")
+        return None
+
+    with np.load(path, allow_pickle=False) as data:
+        cached = str(data['fingerprint'])
+        if fingerprint is not None and cached != fingerprint:
+            message = (f"[{subject}] cached per-trial power was built under different "
+                       f"settings (cache {cached}, now {fingerprint}). Recompute it "
+                       f"with force=True.")
+            if strict:
+                raise RuntimeError(message)
+            print(f"  {message}")
+            return None
+        return SimpleNamespace(
+            power=data['power'], labels=data['labels'], times=data['times'],
+            ch_names=[str(name) for name in data['ch_names']],
+            band_names=[str(name) for name in data['band_names']],
+            info=None, fingerprint=cached, subject=subject)
+
+
+def verify_trial_power(subject, event=None, band=None, params_dict=None,
+                       tfr_params=None, paths=None, atol=1e-6):
+    """
+    Check the per-trial pass against the stage-3 AverageTFR it must agree with.
+
+    Recomputes ONE condition both ways from the same cleaned epochs and compares the
+    trial-averaged RAW power - before either path takes a log - because that is where
+    the two are genuinely equal. Comparing after the log would fail for a correct
+    implementation (see the Jensen note in ``compute_subject_trial_power``).
+
+    Returns the max absolute difference, and raises if it exceeds ``atol``.
+    """
+    paths = paths or project_paths()
+    params_dict = params_dict or default_params()
+    tfr_params = tfr_params or default_tfr_params()
+    event = event or params_dict['desired_events'][0]
+
+    epochs, _, _, _ = _prepare_tfr_epochs(subject, params_dict, tfr_params, paths)
+    shared = dict(freqs=np.asarray(tfr_params['freqs'], dtype=float),
+                  n_cycles=resolve_n_cycles(tfr_params),
+                  time_bandwidth=tfr_params['time_bandwidth'], use_fft=True,
+                  return_itc=False, decim=tfr_params['decim'],
+                  n_jobs=tfr_params['n_jobs'])
+
+    averaged = tfr_multitaper(epochs[event], average=True, **shared)
+    per_trial = tfr_multitaper(epochs[event], average=False, **shared)
+
+    difference = float(np.max(np.abs(per_trial.data.mean(axis=0) - averaged.data)))
+    scale = float(np.mean(np.abs(averaged.data)))
+    relative = difference / scale if scale else difference
+    print(f"[{subject}/{event}] trial-mean vs AverageTFR: max |diff| = {difference:.3e} "
+          f"({relative:.2e} of the mean magnitude)")
+    if relative > atol:
+        raise AssertionError(
+            f"[{subject}/{event}] the per-trial pass does not reproduce the stage-3 "
+            f"AverageTFR: relative difference {relative:.2e} > {atol}. The two paths "
+            f"have diverged in their preprocessing or their multitaper settings.")
+    return difference
+
+
+def run_trial_power_batch(subjects=None, force=False, params_dict=None, tfr_params=None,
+                          paths=None):
+    """
+    Per-trial power for every reviewed subject. A failing subject is skipped, as in
+    ``run_tfr_batch``.
+
+    Returns ``{'results': {subject: namespace}, 'failures': {subject: str}}``.
+    """
+    paths = paths or project_paths()
+    params_dict = params_dict or default_params()
+    tfr_params = tfr_params or default_tfr_params()
+    registry = load_ica_exclusions(paths)
+    if subjects is None:
+        subjects = [s for s in list_subjects(paths) if s in registry]
+        if not subjects:
+            raise RuntimeError(
+                "No subject has recorded ICA exclusions yet. Run prepare_subject(<subject>) "
+                "and record_exclusions(<subject>, [...]) first.")
+    subjects = [subjects] if isinstance(subjects, str) else list(subjects)
+
+    results, failures = {}, {}
+    for i, subject in enumerate(subjects, 1):
+        print(f"\n{'=' * 70}\n[{i}/{len(subjects)}] {subject}\n{'=' * 70}")
+        try:
+            results[subject] = compute_subject_trial_power(
+                subject, force=force, params_dict=params_dict, tfr_params=tfr_params,
+                paths=paths)
+        except Exception as err:
+            failures[subject] = f'{type(err).__name__}: {err}'
+            print(f"  !! FAILED [{subject}]: {failures[subject]}")
+
+    print(f"\n{'=' * 70}\nPer-trial power: {len(results)}/{len(subjects)} subject(s) done")
+    for subject, reason in failures.items():
+        print(f"  FAILED  {subject}: {reason}")
+    return {'results': results, 'failures': failures}
+
+
+#%%
 def jsonable(value):
     """
     Anything in a params dict, as something ``json.dumps`` accepts.

@@ -23,14 +23,15 @@ One tree per class set, both analyses inside it, cache shared between them:
 ``<label>`` identifies the class set (see run_label), so runs with different
 ``desired_events`` cannot overwrite, or silently reuse, each other's results.
 
-NOTE: importing this module imports ``src.preprocessing``, which runs
-``%matplotlib qt`` at import time, so an IPython kernel is required.
+NOTE: under IPython, importing this module (through ``src.preprocessing``) switches
+matplotlib to the Qt backend for interactive figures; a plain interpreter is fine too.
 """
 
 import copy
 import json
 import re
 import subprocess
+import time
 from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
@@ -45,7 +46,9 @@ from sklearn.model_selection import RepeatedStratifiedKFold
 
 from . import params_spec
 from .group_analysis import _get_classes_initials
-from .preprocessing import EVENT_LABEL_ALIASES, get_subject_bad_electrodes
+from .preprocessing import (ASR_BACKENDS, ASR_ESTIMATORS, ASR_METHOD_BACKENDS,
+                            ASR_METHODS, CENTER_MODES, EVENT_LABEL_ALIASES,
+                            get_subject_bad_electrodes)
 from .tfr_batch import ELECTRODE_GROUPS as _TFR_ELECTRODE_GROUPS
 # list_subjects / subject_files are re-exported for the analysis modules and
 # their notebooks, which import them from here rather than from tfr_batch.
@@ -68,12 +71,50 @@ DESIRED_EVENTS = ['MiddleHand', 'LeftHand', 'RightHand', 'FixatedRest']
 # The 4-class MI config has no 'Rest', so it runs unbalanced by design.
 BALANCE_TRIGGER_CLASS = 'Rest'
 
-# Two full preprocessing runs per subject; what the epoch CACHE is keyed on. A
-# VARIANT is a preprocessing setting, not an evaluation mode: subject_params sets
-# CenterByClass from the variant name, and each analysis module pairs the two
+# One full preprocessing run per subject per variant; what the epoch CACHE is keyed
+# on. A VARIANT is a preprocessing setting, not an evaluation mode: subject_params
+# derives the centering params from the variant name, and each analysis module pairs
 # variants into its own <train>2<test> modes (see the MODES dict in windowed_batch,
 # full_epoch_batch and session_batch). Nothing about those modes belongs here.
-EPOCH_VARIANTS = ('centered', 'uncentered')
+#
+# ORDER MATTERS. 'centered' must stay first - _meta_from_cache walks this tuple and
+# takes the first cache that exists. Append new variants at the end.
+#
+# Each run costs a preprocessing pass and a multi-GB .fif, so the batch modules load
+# only the variants their selected modes actually name - see variants_for_recipes.
+EPOCH_VARIANTS = ('centered', 'uncentered', 'trial', 'grand')
+
+# variant -> (CenterByClass, CenterMode). The ONE place the variant vocabulary meets
+# the preprocessing params, and the reason a variant name means exactly one recipe.
+#
+# The first two rows are FROZEN. The epoch cache compares _META_PARAM_KEYS field by
+# field (_check_meta), so 'uncentered' spelling its recipe 'none' instead of 'class'
+# - which reads better, since CenterByClass=False makes CenterMode moot - would mark
+# every cached .fif under Analysis/*/Cache/ stale and force a full rebuild to reach
+# byte-identical epochs. Not worth it.
+#
+# The new rows set CenterByClass=True because it is the master on/off switch: with it
+# False, preprocessing._effective_center_mode collapses to 'none' whatever CenterMode
+# says. 'True' here means "the centering step runs", not "per class".
+_VARIANT_CENTERING = {
+    'centered':   (True,  'class'),   # per-class means, per recording. Label-dependent.
+    'uncentered': (False, 'class'),   # nothing subtracted.
+    'trial':      (True,  'trial'),   # per-trial common average reference. Label-free.
+    'grand':      (True,  'grand'),   # per-recording grand mean. Label-free.
+}
+
+
+def variants_for_recipes(recipes, recipe_variants):
+    """
+    The epoch variants a set of centering recipes needs, in EPOCH_VARIANTS order.
+
+    Without this every run would build every variant: a default c2c-only full-epoch
+    run would pay for a preprocessing pass and a multi-GB cache per unused variant.
+    ``recipe_variants`` is the calling module's {recipe: variant} map - the modules
+    disagree on which recipes they support, so it is not a constant here.
+    """
+    wanted = {recipe_variants[recipe] for recipe in recipes}
+    return tuple(v for v in EPOCH_VARIANTS if v in wanted)
 
 CV_N_SPLITS = 5
 CV_N_REPEATS = 2
@@ -84,8 +125,37 @@ FIGURE_DPI = 150
 
 # Params that invalidate a cached epochs file when they change.
 _META_PARAM_KEYS = ('PerformCsd', 'PerformAvgRef', 'AddRefChannel', 'CenterByClass',
-                    'filter_method', 'epoch_tmin', 'epoch_tmax', 'LowPass', 'HighPass',
-                    'Electorde_Group', 'bad_electrodes', 'desired_events')
+                    'CenterMode', 'filter_method', 'epoch_tmin', 'epoch_tmax', 'LowPass', 'HighPass',
+                    'Electorde_Group', 'bad_electrodes', 'desired_events',
+                    'InterpolateBads', 'ApplyICA', 'ica_threshold', 'ica_source',
+                    'PerformAsr', 'asr_backend', 'asr_cutoff', 'asr_max_bad_chans',
+                    'asr_method', 'asr_estimator',
+                    'BaselineWhiten', 'baseline_window', 'baseline_estimator')
+
+# What a meta that predates a key was necessarily built with. Only keys ADDED to
+# _META_PARAM_KEYS after caches already existed need an entry: without one,
+# _check_meta reads the cache's silence as None, compares it against the current
+# default, and declares every .fif in the tree stale - a multi-GB rebuild to reach
+# byte-identical epochs. Every ASR key defaults to 'ASR off', which is precisely
+# what the runs that wrote those caches did.
+_META_PARAM_DEFAULTS = {'PerformAsr': False, 'asr_backend': 'asrpy',
+                        'asr_cutoff': 20, 'asr_max_bad_chans': 0.1,
+                        'asr_method': 'euclid', 'asr_estimator': 'lwf',
+                        'CenterMode': 'class',
+                        'InterpolateBads': False,
+                        'ApplyICA': False,
+                        'ica_threshold': 0.80,
+                        # Every ICA cache built before ica_source existed read the 0.80
+                        # stage-1 run in Cache/ - including the 'ica90' ones, which
+                        # re-thresholded it. So they read as 'Cache', and an ica90 cache is
+                        # stale against today's ICA_STAGE1[0.90] source.
+                        'ica_source': 'Cache',
+                        'BaselineWhiten': False,
+                        'baseline_window': [-2.5, -0.5],
+                        'baseline_estimator': 'oas'}
+
+# Keys whose ABSENCE from the current params dict also means the default (see _check_meta).
+_MISSING_MEANS_DEFAULT = ('ApplyICA', 'ica_threshold', 'ica_source')
 
 # Every params key the pipeline reads, grouped by how a NOTEBOOK should treat it.
 # The notebooks spell the whole dict out in a parameters cell, so the distinction
@@ -94,24 +164,71 @@ _META_PARAM_KEYS = ('PerformCsd', 'PerformAvgRef', 'AddRefChannel', 'CenterByCla
 # key set to turn a typo from a silent no-op into an error.
 PARAM_GROUPS = {
     # Edit freely - these reach the pipeline exactly as written.
-    'active': ('desired_events', 'Electorde_Group', 'PerformAvgRef', 'AddRefChannel',
-               'CenterByClass', 'PerformCsd', 'filter_method', 'LowPass', 'HighPass',
+    'active': ('desired_events', 'class_merge', 'Electorde_Group', 'PerformAvgRef',
+               'AddRefChannel', 'InterpolateBads', 'bad_electrode_source', 'ApplyICA',
+               'ica_threshold',
+               'CenterByClass', 'CenterMode', 'PerformCsd', 'PerformAsr', 'asr_backend',
+               'asr_cutoff', 'asr_max_bad_chans', 'asr_method', 'asr_estimator',
+               'BaselineWhiten', 'baseline_window', 'baseline_estimator',
+               'filter_method', 'LowPass', 'HighPass',
                'epoch_tmin', 'epoch_tmax', 'classifier_window_s', 'classifier_window_e',
                'windowed_prediction_params', 'augmentation_params', 'pipeline_name'),
-    # Read only by the CSP / FBCSP pipelines - inert while pipeline_name is 'ts+FGDA'.
-    'pipeline': ('n_components', 'n_components_fbcsp', 'filters_bands'),
+    # Read only by the CSP / FBCSP / FBRK pipelines - inert while pipeline_name is
+    # 'ts+FGDA'. Absent from default_params(), the last three: a cell that does not
+    # set them takes the library defaults in training.py, and describe() stays quiet.
+    'pipeline': ('n_components', 'n_components_fbcsp', 'fbcsp_k', 'filters_bands',
+                 'fbrk_bands', 'svm_C', 'svm_kernel', 'svm_probability', 'lr_C',
+                 'lda_shrinkage', 'recenter', 'align_by_recording',
+                 'dpca_n_components', 'dpca_lambda', 'dpca_smooth_s',
+                 'dl_resample_to', 'dl_epochs', 'dl_batch_size', 'dl_lr'),
     # Written by the pipeline itself; an edit in a notebook is silently discarded.
     'auto': ('bad_electrodes', 'events_trigger_dict',
-             'epoch_tmins_and_maxes_grid', 'sfreq'),
+             'epoch_tmins_and_maxes_grid', 'sfreq', 'ica_file', 'ica_exclude', 'ica_source'),
 }
 
 PARAM_DOCS = {
     'desired_events': 'classes to decode; also names the Analysis/<label>/ tree',
+    'class_merge': "merge classes after loading, e.g. {'Idle': ['FixatedRest', 'Rest']};"
+                   " the sources must be in desired_events. Not a cache key (the cache"
+                   " holds the source classes). full_epoch_batch only; set LABEL",
     'Electorde_Group': 'channel picks, and the order the classifier sees them in',
     'PerformAvgRef': 'average re-reference',
     'AddRefChannel': 'reconstruct FCz (the online reference); requires PerformAvgRef',
-    'CenterByClass': 'per-class mean removal; each epoch variant overrides it per build',
+    'InterpolateBads': 'spherical-spline interpolate bad_electrodes instead of dropping'
+                       ' them, before the average reference: every subject then keeps the'
+                       ' full Electorde_Group. Costs one covariance rank per channel, which'
+                       " the pipelines' OAS shrinkage absorbs",
+    'bad_electrode_source': "where subject_params takes bad_electrodes from: 'default' (the"
+                            " current rule - the detected, reviewed list) or 'manual' (only"
+                            " the hand-written bad_elecs_dict, as the real-time sessions"
+                            " used). ApplyICA brings its own bad set, so it overrides"
+                            " 'default' and refuses 'manual'",
+    'ApplyICA': "apply the TFR pipeline's continuous ICA (Cache/<S>_continuous-ica.fif)"
+                ' before interpolation; bad_electrodes then become THAT fit\'s bad set.'
+                ' Needs InterpolateBads and PerformAvgRef. Fitted on the whole session:'
+                ' label-free but not real-time-legal',
+    'ica_threshold': 'ICLabel auto-exclusion threshold for ApplyICA: an artifact-class'
+                     ' component is removed when its winning probability is >= this.'
+                     ' 0.80 = the stored exclusions',
+    'CenterByClass': 'mean removal on/off; each epoch variant overrides it per build',
+    'CenterMode': "WHICH mean CenterByClass removes: 'class' (the class's own,"
+                  " needs a trial's label, the historical behaviour), 'grand' (every"
+                  " epoch in the recording, label-free) or 'trial' (the trial's own"
+                  " channel mean, i.e. a re-reference); derived from the epoch variant"
+                  " here, so a cell setting it reaches single-variant callers only",
     'PerformCsd': 'current-source-density transform',
+    'PerformAsr': 'run ASR on the continuous data before ICA / epoching',
+    'asr_cutoff': 'ASR rejection threshold, SD of the clean calibration data',
+    'asr_max_bad_chans': 'max bad-channel fraction a calibration window may have',
+    'asr_backend': "'asrpy' or 'meegkit'; riemann needs meegkit",
+    'asr_method': "'euclid' or 'riemann' (Blum et al.; meegkit backend only)",
+    'asr_estimator': "meegkit covariance estimator; riemann needs 'lwf' here",
+    'BaselineWhiten': 'NOT IMPLEMENTED - the recipe was removed from preprocessing;'
+                      ' the key is kept only so old cache metas stay comparable.'
+                      ' check_params raises if you turn it on',
+    'baseline_window': 'the pre-cue window BaselineWhiten estimates from, s (tuple)',
+    'baseline_estimator': "covariance estimator for the baseline window; 'oas' or"
+                          " 'lwf' shrink, 'scm' is singular-prone at 2 s x ~35 ch",
     'filter_method': "MNE filter method ('iir' / 'fir')",
     'LowPass': 'band-pass low edge, Hz',
     'HighPass': 'band-pass high edge, Hz',
@@ -122,20 +239,50 @@ PARAM_DOCS = {
     'windowed_prediction_params': 'prediction sliding window {win_len, win_step}, s',
     'augmentation_params': 'training-set sliding window; win_len 0 disables it',
     'pipeline_name': 'classifier pipeline; also part of the saved metric filenames',
+    'dl_resample_to': 'Hz the convnet pipelines decimate to (eegnet only)',
+    'dl_epochs': 'max training epochs for the convnet pipelines',
+    'dl_batch_size': 'minibatch size for the convnet pipelines',
+    'dl_lr': 'AdamW learning rate for the convnet pipelines',
+    'recenter': 'whiten each batch by its own riemannian mean before the tangent'
+                ' space (ts+lda / ts+FGDA); unsupervised session adaptation',
+    'align_by_recording': '+drct in the windowed analysis: per fold, whiten each'
+                          " recording by the riemannian mean of ITS TRAINING crops"
+                          ' (leak-free; needs recording ids). Not with +rct',
+    'lda_shrinkage': "LDA shrinkage for every pipeline ending in one: None (svd,"
+                     " the historical default), 'auto', or a float in [0, 1]",
+    'dpca_n_components': 'dPCA components kept from the condition marginalization '
+                         '(dpca+ts+lda only); 12 -> 78 tangent features, vs 666 raw',
+    'dpca_lambda': "dPCA ridge lambda (dpca+ts+lda only); 'auto' cross-validates it "
+                   "inside each training fold",
+    'dpca_smooth_s': 'envelope smoothing the dPCA filter is fitted on, s '
+                     '(dpca+ts+lda only)',
     'n_components': 'CSP components (CSP pipelines only)',
-    'n_components_fbcsp': 'FBCSP components (fbcsp+lda only)',
+    'n_components_fbcsp': 'CSP components per band AND class (fbcsp+lda only); even',
+    'fbcsp_k': 'MIBIF features kept before pairing (fbcsp+lda only)',
     'filters_bands': 'FBCSP filter bank, Hz (fbcsp+lda only)',
+    'fbrk_bands': 'FBRK filter bank, Hz (fbrk+svm only); keep inside LowPass..HighPass',
+    'svm_C': 'SVM regularisation (fbrk+svm only)',
+    'svm_kernel': 'SVM kernel (fbrk+svm only)',
+    'svm_probability': 'fit SVM probabilities; only for a model a live loop calls predict_proba on',
+    'lr_C': 'logistic-regression inverse regularisation (ts+lr only); src/benchmark.py'
+            ' tunes it by inner CV, this is the untuned value',
     'bad_electrodes': 'per subject, from get_subject_bad_electrodes - set by subject_params',
     'events_trigger_dict': "per subject, from epochs.event_id - set by the batch",
     'epoch_tmins_and_maxes_grid': 'vestigial: read nowhere in this repo',
-    'sfreq': 'sampling rate fallback, read by one training branch only',
+    'sfreq': "sampling rate; the CV runners set it from epochs.info before"
+             " fitting, and fbrk+svm / shallowfbcspnet read it",
+    'ica_file': 'per subject, set by subject_params when ApplyICA is on',
+    'ica_exclude': 'per subject, set by subject_params from ica_threshold',
+    'ica_source': "the stage-1 run the ICA and its bad set come from (ICA_STAGE1), set by"
+                  " subject_params from ica_threshold",
 }
 
 KNOWN_PARAM_KEYS = frozenset(key for group in PARAM_GROUPS.values() for key in group)
 
 _PARAM_GROUP_TITLES = {
     'active': 'ACTIVE',
-    'pipeline': "NOT USED BY PIPELINE {pipeline!r}",
+    'pipeline': "PIPELINE KNOBS - each is read by one pipeline family only, "
+                "so {pipeline!r} ignores the rest",
     'auto': 'SET AUTOMATICALLY - edits here are discarded',
 }
 
@@ -236,15 +383,32 @@ def default_params(electrode_group_names=ELECTRODE_GROUP_NAMES, desired_events=N
     """
     params_dict = {}
     params_dict['PerformCsd'] = False
+    params_dict['PerformAsr'] = False       # ASR before ICA; see
+                                            # preprocessing.apply_asr
+    params_dict['asr_backend'] = 'asrpy'    # 'meegkit' for riemannian ASR
+    params_dict['asr_cutoff'] = 20
+    params_dict['asr_max_bad_chans'] = 0.1
+    params_dict['asr_method'] = 'euclid'
+    params_dict['asr_estimator'] = 'lwf'    # meegkit only; riemann needs it
     params_dict['PerformAvgRef'] = True
     params_dict['AddRefChannel'] = True     # reconstruct FCz, the online reference
-    params_dict['CenterByClass'] = True     # per-class mean removal; the epoch
+    params_dict['CenterByClass'] = True     # mean removal on/off; the epoch
                                             # variants override it per build
+    params_dict['CenterMode'] = 'class'     # WHICH mean; see preprocessing.center_epochs
+    # Per-trial baseline whitening. OFF by default so every existing cache and
+    # result is unaffected; turning it on rebuilds the epoch cache, so set LABEL
+    # too if you want the whitened and unwhitened trees side by side.
+    params_dict['BaselineWhiten'] = False
+    params_dict['baseline_window'] = (-2.5, -0.5)
+    params_dict['baseline_estimator'] = 'oas'
     params_dict['Electorde_Group'] = [
         elec for group in electrode_group_names.split('+')
         for elec in ELECTRODE_GROUPS[group]
     ]
     params_dict['bad_electrodes'] = {}
+    params_dict['InterpolateBads'] = False  # historical behaviour: bads are dropped
+    params_dict['ApplyICA'] = False         # TFR continuous ICA before interpolation
+    params_dict['ica_threshold'] = 0.80     # ICLabel auto-exclusion threshold for it
     params_dict['filter_method'] = 'iir'
     params_dict['epoch_tmins_and_maxes_grid'] = [-5, 6]
     params_dict['epoch_tmin'] = -5
@@ -258,7 +422,8 @@ def default_params(electrode_group_names=ELECTRODE_GROUP_NAMES, desired_events=N
     params_dict['classifier_window_e'] = 4
     params_dict['windowed_prediction_params'] = {'win_len': 2, 'win_step': 0.25}
     params_dict['pipeline_name'] = 'ts+FGDA'
-    params_dict['n_components_fbcsp'] = 8
+    params_dict['n_components_fbcsp'] = 4   # m=2 filter PAIRS per band and
+                                           # class, as in Ang et al.
     params_dict['desired_events'] = list(desired_events or DESIRED_EVENTS)
     return params_dict
 
@@ -267,8 +432,8 @@ def subject_params(subject, variant, params_dict=None, paths=None):
     """
     A private params dict for one subject and one EPOCH VARIANT.
 
-    ``variant`` is a preprocessing setting ('centered'/'uncentered'), not an
-    evaluation mode - the modes pair these up afterwards.
+    ``variant`` is a preprocessing setting, not an evaluation mode - the modes pair
+    these up afterwards.
 
     Deep-copies before touching anything: ``bad_electrodes``, ``events_trigger_dict``
     and ``desired_events`` are all per-subject, and a shared dict would let one
@@ -276,18 +441,89 @@ def subject_params(subject, variant, params_dict=None, paths=None):
     ``events_trigger_dict`` to build the label space, so a stale one produces a wrong
     label space rather than an error.
 
-    ``CenterByClass`` is the one ACTIVE param this overrides: it IS the variant, so a
-    params cell supplies the default (and the value single-variant callers get) while
-    the variant being built wins here. Honouring the cell value instead would build
-    both variants identically and collapse every cross-centering mode into u2u
-    without an error - ``check_params`` warns when a cell sets it to anything but True.
+    ``CenterByClass`` and ``CenterMode`` are the ACTIVE params this overrides: together
+    they ARE the variant. A params cell supplies the defaults (and the values
+    single-variant callers get) while the variant being built wins here. Honouring the
+    cell values instead would build every variant identically and collapse every
+    cross-centering mode into u2u without an error - ``check_params`` warns when a cell
+    sets either to a non-default.
+
+    Both come from ``_VARIANT_CENTERING``, so a variant name maps to exactly one recipe
+    and nothing can redefine it downstream: the ``<train>2<test>`` modes built on these
+    names (see the recipe table in ``full_epoch_batch``) go on meaning what they say.
+    A cell setting ``CenterMode='grand'`` reaches single-variant callers only.
     """
     if variant not in EPOCH_VARIANTS:
         raise ValueError(f"variant must be one of {EPOCH_VARIANTS}, got {variant!r}")
     params = copy.deepcopy(params_dict or default_params())
-    params['bad_electrodes'] = get_subject_bad_electrodes(subject)
-    params['CenterByClass'] = (variant == 'centered')
+    params['bad_electrodes'] = get_subject_bad_electrodes(
+        subject, source=params.get('bad_electrode_source', 'default'))
+    if params.get('ApplyICA'):
+        (params['bad_electrodes'], params['ica_file'], params['ica_exclude'],
+         params['ica_source']) = ica_setup(subject, params.get('ica_threshold', 0.80), paths)
+    params['CenterByClass'], params['CenterMode'] = _VARIANT_CENTERING[variant]
     return params
+
+
+# {ICLabel threshold: (stage-1 cache directory, auto-exclusions file)}: the TFR stage-1
+# run made AT that threshold. Each is its own run - tfr_batch.prepare_subject_continuous
+# adjudicates the bad channels after a first ICA cleaning and refits once if the bad set
+# grew, so a stricter threshold can end with a different bad set and a different
+# decomposition (at 0.90: S03, S04, S17, S06). Re-thresholding the 0.80 fit is therefore NOT
+# the 0.90 pipeline, and a threshold with no run of its own is refused.
+ICA_STAGE1 = {0.80: ('Cache', 'ica_exclusions_auto.json'),
+              0.90: ('Cache/ica90', 'ica_exclusions_auto_ica90.json')}
+
+
+def ica_setup(subject, threshold=0.80, paths=None):
+    """
+    ``(bad_channels, ica_file, exclude, source)`` for applying the TFR pipeline's continuous
+    ICA made at ``threshold``.
+
+    The decomposition is the one tfr_batch.prepare_subject_continuous fitted and saved as
+    ``<source>/<S>_continuous-ica.fif`` - extended infomax on the whole session - where
+    ``source`` is ICA_STAGE1's directory for the threshold. Its bad set comes with it: that
+    ICA was fitted with exactly ``channels.final_bads`` removed (and the eye and
+    temporal-edge channels KEPT, so it could find the eye and muscle components), so
+    applying it demands that same set and no other.
+
+    ``exclude`` is ICLabel's rule (tfr_batch.iclabel_auto_exclusions) re-run at
+    ``threshold`` on that run's stored labels and winning probabilities - no refit - and
+    must reproduce the list the run stored.
+    """
+    from .tfr_batch import iclabel_auto_exclusions
+    matches = [t for t in ICA_STAGE1 if np.isclose(threshold, t)]
+    if not matches:
+        raise ValueError(f"[{subject}] no TFR stage-1 run was made at ICLabel threshold "
+                         f"{threshold}; runs exist for {sorted(ICA_STAGE1)}. Run "
+                         f"prepare_subject_continuous with iclabel_auto_threshold={threshold} "
+                         f"(its own cache_label) and register it in ICA_STAGE1.")
+    source, exclusions_name = ICA_STAGE1[matches[0]]
+    paths = paths or project_paths()
+    root = Path(paths.root)
+    ica_file = root / source / f'{subject}_continuous-ica.fif'
+    meta_file = root / source / f'{subject}_continuous_meta.json'
+    for path in (ica_file, meta_file):
+        if not path.exists():
+            raise FileNotFoundError(f"[{subject}] ApplyICA needs {path} - run the TFR stage 1 "
+                                    f"(tfr_batch.prepare_subject_continuous) first.")
+    meta = json.loads(meta_file.read_text())
+    if not np.isclose(meta['ica'].get('auto_threshold', 0.80), threshold):
+        raise RuntimeError(f"[{subject}] {meta_file} was made at ICLabel threshold "
+                           f"{meta['ica'].get('auto_threshold')}, not {threshold}")
+    auto = json.loads((root / 'configs' / exclusions_name).read_text())[subject]
+    if auto.get('params_fingerprint') != meta.get('params_fingerprint'):
+        raise RuntimeError(f"[{subject}] {exclusions_name} and {meta_file.name} come "
+                           f"from different fits")
+    exclude, _ = iclabel_auto_exclusions(
+        {'labels': auto['labels'], 'y_pred_proba': auto['probabilities']},
+        auto_threshold=threshold)
+    exclude = sorted(int(i) for i in exclude)
+    stored = (sorted(auto['exclude']), sorted(meta['ica']['exclude']))
+    if not (exclude == stored[0] == stored[1]):
+        raise RuntimeError(f"[{subject}] re-deriving the exclusions at {threshold} does "
+                           f"not reproduce the stored lists {stored}")
+    return sorted(meta['channels']['final_bads']), str(ica_file), exclude, source
 
 
 # Keys whose value is too long to print, and the unit to count them in.
@@ -336,6 +572,30 @@ def _recorded_params(paths):
     return recorded
 
 
+def _check_class_merge(params_dict):
+    """
+    Raise unless ``class_merge`` is None or ``{new_class: [source, ...]}`` with every
+    source in desired_events and none used twice.
+    """
+    merge = params_dict.get('class_merge')
+    if not merge:
+        return
+    if not isinstance(merge, dict) or not all(
+            isinstance(new, str) and isinstance(sources, (list, tuple)) and sources
+            and all(isinstance(s, str) for s in sources)
+            for new, sources in merge.items()):
+        raise ValueError(f"class_merge must be {{new_class: [source, ...]}}, got {merge!r}.")
+    sources = [s for group in merge.values() for s in group]
+    unknown = [s for s in sources if s not in params_dict['desired_events']]
+    if unknown:
+        raise ValueError(f"class_merge sources {unknown} are not in desired_events "
+                         f"{params_dict['desired_events']}: the cache is built from "
+                         f"desired_events, so they would never be loaded.")
+    repeated = sorted({s for s in sources if sources.count(s) > 1})
+    if repeated:
+        raise ValueError(f"class_merge uses {repeated} in more than one group.")
+
+
 def check_params(params_dict, label=None, paths=None):
     """
     Validate a notebook's params cell and return it, so the call can be chained.
@@ -360,6 +620,50 @@ def check_params(params_dict, label=None, paths=None):
     if params_dict.get('AddRefChannel') and not params_dict.get('PerformAvgRef'):
         raise ValueError("AddRefChannel=True requires PerformAvgRef=True: without "
                          "average referencing the reconstructed FCz is all zeros.")
+    if params_dict.get('PerformAsr'):
+        if params_dict.get('asr_cutoff', 20) <= 0:
+            raise ValueError(f"asr_cutoff must be > 0, got "
+                             f"{params_dict['asr_cutoff']}.")
+        method = params_dict.get('asr_method', 'euclid')
+        backend = params_dict.get('asr_backend', 'asrpy')
+        estimator = params_dict.get('asr_estimator', 'lwf')
+        if method not in ASR_METHODS:
+            raise ValueError(f"asr_method must be one of {ASR_METHODS}, got "
+                             f"{method!r}.")
+        if backend not in ASR_BACKENDS:
+            raise ValueError(f"asr_backend must be one of {ASR_BACKENDS}, got "
+                             f"{backend!r}.")
+        if estimator not in ASR_ESTIMATORS:
+            raise ValueError(f"asr_estimator must be one of {ASR_ESTIMATORS}, got "
+                             f"{estimator!r}.")
+        # Caught here rather than three hours into a batch: asrpy accepts 'riemann'
+        # and silently runs euclidean, so this pairing is the difference between a
+        # riemannian run and a mislabelled euclidean one.
+        if backend not in ASR_METHOD_BACKENDS[method]:
+            raise ValueError(
+                f"asr_method={method!r} needs asr_backend in "
+                f"{ASR_METHOD_BACKENDS[method]}, not {backend!r}.")
+        if method == 'riemann' and estimator == 'scm':
+            raise ValueError(
+                "asr_method='riemann' cannot use asr_estimator='scm': the average "
+                "reference leaves the block covariances singular, and the riemannian "
+                "mean needs a matrix logarithm, which is only defined for strictly "
+                "positive definite input. Use 'lwf' (the default).")
+        # Same class of invariant as AddRefChannel above: the live loop rebuilds the
+        # offline chain step for step, and it has no ASR step. A model trained on
+        # ASR-cleaned epochs is therefore seeing something at inference time that it
+        # never saw in training.
+        print("  !! PerformAsr is on. The live loop (notebooks/Live_Stream.ipynb) does "
+              "not run ASR, so a model")
+        print("     trained here will not match the data it sees online unless the "
+              "fitted ASR is applied there")
+        print("     too. Fine for offline analysis; check before deploying a model.")
+
+    center_mode = params_dict.get('CenterMode', 'class')
+    if center_mode not in CENTER_MODES:
+        raise ValueError(f"CenterMode must be one of {CENTER_MODES}, got "
+                         f"{center_mode!r}.")
+
     if params_dict['HighPass'] <= params_dict['LowPass']:
         raise ValueError(f"HighPass ({params_dict['HighPass']}) must exceed LowPass "
                          f"({params_dict['LowPass']}).")
@@ -378,6 +682,7 @@ def check_params(params_dict, label=None, paths=None):
                          f"{params_dict['desired_events']}.")
     if not params_dict['Electorde_Group']:
         raise ValueError("Electorde_Group is empty: no channels would be picked.")
+    _check_class_merge(params_dict)
 
     defaults = default_params()
     overwritten = [k for k in PARAM_GROUPS['auto']
@@ -387,14 +692,67 @@ def check_params(params_dict, label=None, paths=None):
               f"the params cell are discarded.")
 
     # CenterByClass is ACTIVE (it is a real preprocessing switch and reaches
-    # EEG_Preprocessing as written), but this stack builds BOTH epoch variants and
-    # subject_params sets the flag from the variant - so a cell that turns it off here
-    # would be honoured nowhere. Said out loud rather than left as a silent no-op.
-    if params_dict.get('CenterByClass', True) is not True:
-        print(f"  !! CenterByClass={params_dict['CenterByClass']!r} is overridden per epoch "
-              f"variant here: {EPOCH_VARIANTS} are both built regardless, and the modes "
-              f"pair them.\n"
-              f"     It takes effect only for single-variant callers "
+    # EEG_Preprocessing as written), but this stack builds an epoch variant per
+    # recipe and subject_params derives both params from the variant - so a cell
+    # that changes them here would be honoured nowhere. Said out loud rather
+    # than left as a silent no-op.
+
+    # The trial CAR costs one covariance rank, so an unshrunk CSP pipeline on it
+    # produces meaningless filters. classifier_training refuses this outright; said
+    # here too because there it surfaces N subjects into a batch, and here it
+    # surfaces at the params cell. Imported locally to leave this module's import
+    # graph (and src/__init__'s star-import order) alone.
+    from .training import UNREGULARIZED_PIPELINES
+    if center_mode == 'trial' and params_dict.get('pipeline_name') in UNREGULARIZED_PIPELINES:
+        print(f"  !! pipeline_name={params_dict['pipeline_name']!r} builds CSP without "
+              f"shrinkage and CenterMode 'trial' makes the covariances rank-deficient "
+              f"by one; classifier_training will refuse this run.")
+
+    # BaselineWhiten's implementation (preprocessing.baseline_whiten_epochs) was
+    # removed. The params keys stay so cache metas written while it existed remain
+    # comparable, but honouring the flag is impossible - so say so rather than
+    # letting a cell set it and quietly get unwhitened epochs.
+    if params_dict.get('BaselineWhiten'):
+        raise ValueError(
+            "BaselineWhiten=True, but per-trial baseline whitening is no longer "
+            "implemented - preprocessing.baseline_whiten_epochs was removed. Setting "
+            "it would silently produce unwhitened epochs. Leave it False.")
+
+    # +drct and +rct answer the same question - where a recording's covariances sit -
+    # and stacking them whitens twice, the second time by the test batch, which would
+    # also bring back the transduction +drct exists to avoid.
+    if params_dict.get('align_by_recording') and (
+            'rct' in str(params_dict.get('pipeline_name', '')).split('+')
+            or params_dict.get('recenter')):
+        raise ValueError(
+            f"align_by_recording (+drct) cannot be combined with test-batch recentering "
+            f"(pipeline_name={params_dict.get('pipeline_name')!r}, "
+            f"recenter={params_dict.get('recenter')!r}): pick one.")
+
+    source = params_dict.get('bad_electrode_source', 'default')
+    if source not in ('default', 'manual'):
+        raise ValueError(f"bad_electrode_source must be 'default' or 'manual', got {source!r}.")
+    if source == 'manual' and params_dict.get('ApplyICA'):
+        raise ValueError("bad_electrode_source='manual' cannot combine with ApplyICA: the ICA "
+                         "was fitted with its own bad set, which ApplyICA then imposes.")
+
+    # ApplyICA follows the TFR pipeline's spatial order - reference over the good channels,
+    # ICA, interpolate the ICA's bad set, reference again - so it needs both of those on.
+    if params_dict.get('ApplyICA'):
+        if not (params_dict.get('InterpolateBads') and params_dict.get('PerformAvgRef')):
+            raise ValueError("ApplyICA needs InterpolateBads=True and PerformAvgRef=True: the "
+                             "ICA was fitted on average-referenced data with its bad channels "
+                             "removed, and they are interpolated back afterwards.")
+        threshold = params_dict.get('ica_threshold', 0.80)
+        if not 0.5 <= float(threshold) <= 1.0:
+            raise ValueError(f"ica_threshold must be in [0.5, 1], got {threshold!r}.")
+
+    if (params_dict.get('CenterByClass', True), center_mode) != (True, 'class'):
+        print(f"  !! CenterByClass={params_dict.get('CenterByClass', True)!r} / "
+              f"CenterMode={center_mode!r} are overridden per epoch variant here: "
+              f"each of {EPOCH_VARIANTS} is built with its own recipe "
+              f"({_VARIANT_CENTERING}) regardless, and the modes pair them.\n"
+              f"     They take effect only for single-variant callers "
               f"(EEG_Preprocessing directly, e.g. the Main_* notebooks).")
 
     if label is None and paths is not None:
@@ -403,8 +761,10 @@ def check_params(params_dict, label=None, paths=None):
         # RESOLVED class list, so a subject missing a class would always look changed.
         # CenterByClass is excluded for the same reason: the cache meta records the
         # PER-VARIANT value, so an 'uncentered' meta would always look changed.
+        # CenterMode rides along with it: a meta written before the key existed has
+        # no value for it, and _META_PARAM_DEFAULTS already says what that means.
         comparable = [k for k in PARAM_GROUPS['active'] + PARAM_GROUPS['pipeline']
-                      if k not in ('desired_events', 'CenterByClass')]
+                      if k not in ('desired_events', 'CenterByClass', 'CenterMode')]
         changed = params_spec.changed_against(params_dict, recorded, comparable)
         if changed:
             print(f"  !! {paths.label!r} was built with different params: {changed}.\n"
@@ -494,7 +854,14 @@ def _serializable_params(params_dict):
     out = {}
     for key in _META_PARAM_KEYS:
         value = params_dict.get(key)
-        out[key] = sorted(value) if isinstance(value, (set, frozenset)) else value
+        if isinstance(value, (set, frozenset)):
+            value = sorted(value)
+        elif isinstance(value, tuple):
+            # JSON has no tuple: a cached meta reads back as a list, so leaving a
+            # tuple here would make `cached != current` true forever and rebuild
+            # the whole tree on every run. Normalise both sides to list.
+            value = list(value)
+        out[key] = value
     return out
 
 
@@ -539,7 +906,15 @@ def _check_meta(subject, meta, files, params_dict):
     if meta.get('files') != current_files:
         reasons.append('recordings changed')
     cached, current = meta.get('params', {}), _serializable_params(params_dict)
-    changed = [k for k in _META_PARAM_KEYS if cached.get(k) != current.get(k)]
+    # The ICA keys are read with .get() downstream, so a params dict that predates them
+    # behaves exactly as their defaults: read its silence (None, from
+    # _serializable_params) that way too, on either side, rather than declaring every
+    # cache stale for a caller that never heard of ICA.
+    def value(side, key):
+        v = side.get(key, _META_PARAM_DEFAULTS.get(key))
+        return _META_PARAM_DEFAULTS[key] if v is None and key in _MISSING_MEANS_DEFAULT else v
+
+    changed = [k for k in _META_PARAM_KEYS if value(cached, k) != value(current, k)]
     if changed:
         reasons.append(f"params changed: {changed}")
     if reasons:
@@ -592,9 +967,27 @@ def load_or_build_epochs(subject, variant, params_dict, paths=None, force=False)
 # Figure helpers
 # ============================================================
 
-def _savefig(fig, path, paths=None):
-    """Save one figure and report its root-relative path."""
-    fig.savefig(path, dpi=FIGURE_DPI, bbox_inches='tight', facecolor=fig.get_facecolor())
+def _savefig(fig, path, paths=None, attempts=4, pause_s=1.5):
+    """
+    Save one figure and report its root-relative path.
+
+    RETRIED, because this is Windows. A freshly created PNG is occasionally held for a moment by
+    something outside this process - an indexer, a virus scanner, an open image viewer - and
+    ``savefig`` then fails with ``OSError: [Errno 22] Invalid argument``. tfr_batch._savefig has
+    carried this retry since it cost a 19-subject batch its last subject; this copy did not, and
+    the same error then killed a finished 21-subject decoding run at its very last figure, after
+    every fold had been computed. The write is idempotent, so retrying costs nothing.
+    """
+    for attempt in range(1, attempts + 1):
+        try:
+            fig.savefig(path, dpi=FIGURE_DPI, bbox_inches='tight', facecolor=fig.get_facecolor())
+            break
+        except OSError as err:
+            if attempt == attempts:
+                raise
+            print(f"  !! could not write {Path(path).name} ({err}); retry {attempt}/{attempts - 1}"
+                  f" in {pause_s}s")
+            time.sleep(pause_s)
     paths = paths or project_paths()
     print(f"  saved {path.relative_to(paths.root)}")
     return path
@@ -728,7 +1121,7 @@ def _make_cv_split(epochs_cropped, events):
 
 def _assert_variants_aligned(subject, epochs_by_variant):
     """
-    The two centering variants must be the same trials in the same order.
+    Every loaded centering variant must be the same trials in the same order.
 
     Everything the cross modes claim rests on this: a c2u score is only meaningful
     if row i of the centered copy and row i of the uncentered copy are the same
@@ -748,6 +1141,48 @@ def _assert_variants_aligned(subject, epochs_by_variant):
                 f"[{subject}] epoch variants '{ref_variant}' and '{variant}' are not "
                 f"trial-aligned (counts/onsets/labels/channels differ); the cross-mode "
                 f"evaluations would compare different trials.")
+
+
+def as_selection(value, allowed, name, module, default=None):
+    """
+    Normalise a "which cells to run" selector to a validated list of names.
+
+    ``None`` means every key of ``allowed``. A bare STRING is wrapped rather than
+    iterated, which is the whole point of this function: ``list('c2u')`` is
+    ``['c', '2', 'u']``, and a runner that normalises with a plain ``list()`` then
+    fails many minutes into the batch with a bare ``KeyError: 'c'`` - one per subject,
+    naming a mode nobody wrote. Every subject failing that way still leaves whatever
+    is already on disk in place, so the summary that follows looks merely incomplete
+    rather than empty.
+
+    Unknown names are rejected HERE, at the boundary, where the message can name both
+    the offending value and the valid ones - before any preprocessing has run.
+
+    Parameters
+    ----------
+    value : None, str, or iterable of str
+        Anything falsy (including an empty list) means ``default``, which is what the
+        ``list(value or ALLOWED)`` this replaced did.
+    allowed : mapping or iterable of str
+        Every name that IS valid; a dict of them (SPLITS, MODES, DEFINITIONS) is the
+        usual case.
+    name, module : str
+        Only for the error message, e.g. 'modes' and 'session_batch'.
+    default : mapping, iterable of str, or None
+        What a falsy ``value`` selects, when that is NOT everything allowed -
+        full_epoch_batch runs MODES ('c2c' alone) by default but accepts any of
+        DIAGNOSTIC_MODES. None -> all of ``allowed``.
+    """
+    if not value:
+        return list(allowed if default is None else default)
+    selected = [value] if isinstance(value, str) else list(value)
+    unknown = [v for v in selected if v not in allowed]
+    if unknown:
+        raise ValueError(
+            f"{module}: {name}={value!r} names unknown {name}: {unknown}. Known {name} "
+            f"are {sorted(allowed)}. (A bare string is read as ONE name, not as its "
+            f"characters - pass {name}='<name>' or {name}=['<name>', ...].)")
+    return selected
 
 
 def assert_caveat_modes(caveats, known_modes, module):
@@ -904,7 +1339,7 @@ def _merge_group_results(entries, path, loader):
     Union this run's entries with whatever is already on disk, by subject.
 
     Without this, running a subset (``run_..._batch(['S01'])``) would rewrite the
-    group file with only S01 and silently drop the other subjects - which is exactly
+    group file with only S10 and silently drop the other subjects - which is exactly
     what the batch's own "Rerun the failures with ..." message invites you to do.
     Entries from this run win for the subjects it covers.
 

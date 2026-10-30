@@ -70,9 +70,9 @@ CAVEATS (also written into session_summary.json)
   so macro F1 is reported beside accuracy.
 - c2c exists only to size the leak and must never be quoted as achievable.
 
-NOTE: importing this module imports ``src.preprocessing``, which runs
-``%matplotlib qt`` at import time, so an IPython kernel is required. Use
-``notebooks/Session_Analysis.ipynb``.
+NOTE: under IPython, importing this module (through ``src.preprocessing``) switches
+matplotlib to the Qt backend for interactive figures; a plain interpreter is fine too.
+Driven from ``notebooks/Session_Analysis.ipynb``.
 """
 
 import json
@@ -88,8 +88,8 @@ from .analysis_common import (BALANCE_TRIGGER_CLASS, DESIRED_EVENTS, EPOCH_VARIA
                               RANDOM_SEED, _assert_variants_aligned, _balance_indices,
                               _batch_backend, _capture_figures, _class_counts,
                               _merge_group_results, _run_provenance, _savefig,
-                              assert_caveat_modes, load_or_build_epochs, subject_files,
-                              subject_params)
+                              as_selection, assert_caveat_modes, load_or_build_epochs,
+                              subject_files, subject_params, variants_for_recipes)
 from .analysis_common import project_paths as _common_paths
 from .evaluation import plot_accuracy_group_full_epoch
 from .full_epoch_batch import DEFINITIONS, _sum_fold_cms, full_epoch_params
@@ -130,15 +130,26 @@ SPLITS = {
 # re-estimated on a chosen trial subset. This module does not implement those: it
 # pairs whole epoch variants, so _variant_for below rejects them rather than
 # quietly substituting one.
+#
+# t and r are LABEL-FREE and so get diagonal cells only - being applicable to an
+# unlabelled trial, they are applied on both sides live and a cross cell would
+# describe a preprocessing bug rather than a deployment constraint. r2r is the one to
+# watch under 'cross': the test recording's grand mean comes from its own trials,
+# which contain no training data at all, so it is transductive but leak-free - the
+# same bargain RiemannianRecentering already makes, and the amplitude-domain version
+# of it.
 MODES = {
     'c2c': ('file', 'file'),    # sizes the leak; not achievable live
     'c2u': ('file', None),      # reportable: leak-free by construction under 'cross'
     'u2u': (None, None),        # no-centering reference
+    't2t': ('trial', 'trial'),          # per-trial CAR, label-free
+    'r2r': ('recording', 'recording'),  # per-recording grand mean, label-free
 }
 
 # {recipe: epoch variant}. MODES names recipes, the epoch cache is keyed on variants,
 # and this is the only place the two vocabularies meet.
-_RECIPE_VARIANTS = {'file': 'centered', None: 'uncentered'}
+_RECIPE_VARIANTS = {'file': 'centered', None: 'uncentered',
+                    'trial': 'trial', 'recording': 'grand'}
 
 
 def _variant_for(recipe):
@@ -161,7 +172,15 @@ SPLIT_DELTAS = {'generalisation_gap': ('within', 'cross')}
 MODE_DELTAS = {
     'centering_benefit': ('c2u', 'u2u'),
     'leak_size': ('c2c', 'c2u'),
+    'trial_car_benefit': ('t2t', 'u2u'),
+    'recording_drift_benefit': ('r2r', 'u2u'),
+    # both sides achievable live, which is what makes this the shipping decision
+    'deployable_vs_deployable': ('r2r', 'c2u'),
 }
+
+# Cells a live system could actually reproduce: c2u trains centered and serves raw,
+# while t2t and r2r apply a label-free recipe identically on both sides.
+DEPLOYABLE_MODES = ('c2u', 't2t', 'r2r')
 
 SUMMARY_CSV_NAME = 'session_summary.csv'
 SUMMARY_JSON_NAME = 'session_summary.json'
@@ -173,7 +192,17 @@ CAVEATS = [
     "Under the 'cross' split, mode c2u is leak-free BY CONSTRUCTION: the training recordings' "
     "class means are estimated inside files that contain no test trials, so the per-file "
     "centering cannot see the held-out recording. This is the only configuration here that a "
-    "live system could reproduce.",
+    "live system could reproduce with per-class centering.",
+    "t2t and r2r are the LABEL-FREE recipes and are deployable too, for a different "
+    "reason: they need no labels, so the identical transform applies to a held-out "
+    "recording. t re-references each trial to its own channel mean - leak-free "
+    "trivially, but it removes no evoked response, so t2t is not a leak-free c2c. r "
+    "removes each RECORDING's grand mean, which is the between-session drift the file "
+    "recipe removes along with the class means. Under 'cross', r2r estimates the "
+    "held-out recording's mean from its own trials: no training data and no labels "
+    "are involved, so it is transductive rather than leaky - the same bargain "
+    "RiemannianRecentering already makes. Online it needs a buffer of that session's "
+    "trials rather than a single window.",
     "c2c centres the held-out recording by its own class means, which requires knowing its "
     "labels. It is reported only to size the leak and must never be quoted as achievable.",
     "'within' is a matched control, not a result: StratifiedKFold with the same fold count as "
@@ -278,27 +307,39 @@ def assert_recording_held_out(folds, groups, subject=''):
 # ============================================================
 
 
-def _prepare_subject(subject, params_dict=None, paths=None, force=False,
-                     seed=RANDOM_SEED, balance_trigger_class=BALANCE_TRIGGER_CLASS):
-    """Load both epoch variants, assert alignment, balance once with a shared selection."""
+def _prepare_subject(subject, variants=None, params_dict=None, paths=None,
+                     force=False, seed=RANDOM_SEED,
+                     balance_trigger_class=BALANCE_TRIGGER_CLASS):
+    """
+    Load the requested epoch variants, assert alignment, balance once with a
+    shared selection.
+
+    ``variants`` defaults to all of EPOCH_VARIANTS.
+    """
     paths = paths or project_paths()
     np.random.seed(seed)
     random.seed(seed)
 
+    # Params for every variant (cheap dicts); epochs only for the ones the selected
+    # modes name - each costs a preprocessing pass and a multi-GB cache file.
+    variants = tuple(variants) if variants else EPOCH_VARIANTS
     epochs_by_variant, params_by_variant, meta = {}, {}, None
     for variant in EPOCH_VARIANTS:
-        params = subject_params(subject, variant, params_dict, paths)
+        params_by_variant[variant] = subject_params(subject, variant, params_dict, paths)
+        if variant not in variants:
+            continue
         epochs_by_variant[variant], meta = load_or_build_epochs(
-            subject, variant, params, paths, force)
-        params_by_variant[variant] = params
+            subject, variant, params_by_variant[variant], paths, force)
     _assert_variants_aligned(subject, epochs_by_variant)
+    # the first LOADED variant, not EPOCH_VARIANTS[0] - that one may not be loaded
+    ref_variant = next(v for v in EPOCH_VARIANTS if v in epochs_by_variant)
 
-    reference = epochs_by_variant[EPOCH_VARIANTS[0]]
+    reference = epochs_by_variant[ref_variant]
     counts_before, n_before = _class_counts(reference), len(reference)
     keep, balanced = _balance_indices(reference, balance_trigger_class)
     if keep is not None:
         epochs_by_variant = {v: e[keep] for v, e in epochs_by_variant.items()}
-        reference = epochs_by_variant[EPOCH_VARIANTS[0]]
+        reference = epochs_by_variant[ref_variant]
         print(f"  [{subject}] balanced {counts_before} -> {_class_counts(reference)}")
 
     events = reference.events
@@ -306,7 +347,7 @@ def _prepare_subject(subject, params_dict=None, paths=None, force=False,
         params['events_trigger_dict'] = {k: v for k, v in reference.event_id.items()
                                          if k in params['desired_events']}
         params['desired_events'] = list(params['events_trigger_dict'])
-    base = params_by_variant[EPOCH_VARIANTS[0]]
+    base = params_by_variant[ref_variant]
     assert set(base['events_trigger_dict'].values()) == set(np.unique(events[:, 2])), (
         f"[{subject}] label space mismatch")
 
@@ -340,25 +381,31 @@ def run_subject_session(subject, splits=None, modes=None, definitions=None,
     Returns ``{(split, definition, mode): result dict}``.
     """
     paths = paths or project_paths()
-    splits = list(splits or SPLITS)
-    modes = list(modes or MODES)
-    definitions = list(definitions or DEFINITIONS)
+    splits = as_selection(splits, SPLITS, 'splits', 'session_batch')
+    modes = as_selection(modes, MODES, 'modes', 'session_batch')
+    definitions = as_selection(definitions, DEFINITIONS, 'definitions', 'session_batch')
     started = time.perf_counter()
 
     epochs_by_variant, events, params_by_variant, shared = _prepare_subject(
-        subject, params_dict, paths, force, seed, balance_trigger_class)
+        subject,
+        variants_for_recipes({r for m in modes for r in MODES[m]}, _RECIPE_VARIANTS),
+        params_dict, paths, force, seed, balance_trigger_class)
+    ref_variant = next(v for v in EPOCH_VARIANTS if v in epochs_by_variant)
     print(f"  [{subject}] {shared['n_recordings']} recording(s), "
           f"{shared['trials_per_recording']}")
 
     results = {}
     for definition in definitions:
-        params = full_epoch_params(definition, params_by_variant[EPOCH_VARIANTS[0]])
+        # Crop bounds are definition-dependent only, so any loaded variant's params
+        # give the same window; the per-MODE params come from the train variant.
+        crop_params = full_epoch_params(definition, params_by_variant[ref_variant])
         cropped_by_variant = {
-            v: e.copy().crop(params['classifier_window_s'], params['classifier_window_e'])
+            v: e.copy().crop(crop_params['classifier_window_s'],
+                             crop_params['classifier_window_e'])
             for v, e in epochs_by_variant.items()}
 
         for split in splits:
-            folds, groups = make_split(split, epochs_by_variant[EPOCH_VARIANTS[0]],
+            folds, groups = make_split(split, epochs_by_variant[ref_variant],
                                        events, subject)
             if split == 'cross':
                 assert_recording_held_out(folds, groups, subject)
@@ -367,6 +414,14 @@ def run_subject_session(subject, splits=None, modes=None, definitions=None,
                 train_recipe, test_recipe = MODES[mode]
                 train_variant = _variant_for(train_recipe)
                 test_variant = _variant_for(test_recipe)
+                # The TRAIN variant's params, not a fixed variant's - the same reason
+                # windowed_batch does it: CenterByClass/CenterMode are what vary by
+                # variant, dpca+ts+lda refuses data whose class means are already
+                # gone, and classifier_training refuses unshrunk CSP on the
+                # rank-deficient 'trial' recipe. A fixed variant would refuse valid
+                # runs and disarm that guard on the recipe that needs it.
+                params = full_epoch_params(definition,
+                                           params_by_variant[train_variant])
                 started_cell = time.perf_counter()
                 accs, cms = run_full_epoch_classification_cv(
                     epochs_by_variant[test_variant], cropped_by_variant[train_variant],
@@ -540,6 +595,15 @@ def build_summary(results_by_cell, subject_meta, failures=None, params_dict=None
         print(f"  saved {csv_path.relative_to(paths.root)}")
         print(f"  saved {json_path.relative_to(paths.root)}")
     _print_summary(df, group_stats)
+    # A subject with no results is INVISIBLE in the table above unless this run happened
+    # to fail on it: group results merge with what is already on disk, so a summary
+    # rebuilt after a wholly failed run shows the previous run's subjects and says
+    # nothing at all about the rest. Name them.
+    absent = [s for s in list_subjects(paths) if s not in from_results]
+    if absent:
+        print()
+        print(f"  !! {len(absent)} subject(s) in Recordings/ with no session results "
+              f"on disk: {', '.join(absent)}")
     return df, payload
 
 
@@ -567,16 +631,20 @@ def _print_summary(df, group_stats):
             d = subjects[col].dropna()
             if not len(d):
                 continue
-            flag = '  <== ' if mode == 'c2u' else '      '
+            flag = '  <== ' if mode in DEPLOYABLE_MODES else '      '
             print(f"{flag}{definition:<7} {mode:<5}: {d.mean():+.4f} +/- {d.std(ddof=1):.4f}"
                   f"   {int((d > 0).sum())}/{len(d)} positive")
 
     print(f"\n{'=' * 78}\nGroup means (between-subject spread)\n{'=' * 78}")
     for key, st in group_stats.items():
-        star = '  *' if key.endswith('c2u') and key.startswith('cross') else '   '
+        star = ('  *' if key.startswith('cross')
+                and key.rsplit('/', 1)[-1] in DEPLOYABLE_MODES else '   ')
         print(f"{star}{key:<26} {st['mean']:.3f} +/- {st['between_sd']:.3f}  "
               f"(SEM {st['sem']:.3f}, F1 {st['f1_macro']:.3f}, n={st['n_subjects']})")
-    print("\n  * cross/*/c2u is the leak-free, deployable configuration")
+    print("\n  * cross/*/{" + ", ".join(DEPLOYABLE_MODES) + "} are the "
+          "leak-free, deployable configurations. r2r is transductive within a "
+          "recording, so online it needs a buffer of that session's trials "
+          "rather than a single window.")
 
 
 def save_group_figures(entries, split, definition, mode, n_classes, paths=None):
@@ -709,9 +777,9 @@ def run_session_batch(subjects=None, splits=None, modes=None, definitions=None,
     print(f"output label: '{paths.label}'  ->  {paths.out.relative_to(paths.root)}")
     subjects = (list_subjects(paths) if subjects is None
                 else [subjects] if isinstance(subjects, str) else list(subjects))
-    splits = list(splits or SPLITS)
-    modes = list(modes or MODES)
-    definitions = list(definitions or DEFINITIONS)
+    splits = as_selection(splits, SPLITS, 'splits', 'session_batch')
+    modes = as_selection(modes, MODES, 'modes', 'session_batch')
+    definitions = as_selection(definitions, DEFINITIONS, 'definitions', 'session_batch')
 
     results_by_cell = {(s, d, m): {} for s in splits for d in definitions for m in modes}
     subject_meta, failures = {}, {}
@@ -749,6 +817,16 @@ def run_session_batch(subjects=None, splits=None, modes=None, definitions=None,
     if failures:
         rerun = sorted({k.split('/')[0] for k in failures})
         print(f"\nRerun the failures with run_session_batch({rerun}).")
+
+    if not any(results_by_cell.values()):
+        # Every cell empty. Group results merge with whatever earlier runs left on disk,
+        # so the table that follows can look healthy while containing nothing from this
+        # run at all - which is exactly how a bad `modes` argument reads as a data
+        # problem instead of a typo.
+        print()
+        print("  !! NO subject produced a result in this run. Anything printed or "
+              "written below comes from earlier runs still on disk and reflects NONE "
+              "of the work above.")
 
     df, payload = summarize_session(results_by_cell, subject_meta, failures,
                                     params_dict, paths, save_figs)
