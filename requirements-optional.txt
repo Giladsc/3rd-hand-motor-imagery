@@ -1,6 +1,11 @@
-# Only needed for the deep-learning baselines in src/training.py
-# (ShallowFBCSPNet) and the fbrk+svm pipeline (moabb FilterBank). The preprocessing,
-# Riemannian decoding, TFR and live-control paths all run without these.
+# Optional extras. The preprocessing, Riemannian decoding, TFR and live-control
+# paths all run without these.
+#
+# Deep-learning baselines (ShallowFBCSPNet) and the fbrk+svm pipeline in src/training.py:
 torch==2.6.0
 braindecode==0.7
+skorch==0.12.1
 moabb==0.4.6
+# ASR cleaning before ICA (off by default; src/preprocessing.py):
+asrpy==0.0.8
+meegkit==0.1.7

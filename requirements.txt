@@ -3,21 +3,23 @@
 #   python -m venv .venv && . .venv/bin/activate   # Windows: .venv\Scripts\activate
 #   pip install -r requirements.txt
 #
-# Python 3.10 is what this is developed against. MNE is pinned because the FCz
-# reconstruction depends on version-specific referencing behaviour - see
-# docs/ARCHITECTURE.md.
+# Python 3.10. These are the versions every reported result was computed with.
+# MNE is pinned because the FCz reconstruction depends on version-specific
+# referencing behaviour - see docs/ARCHITECTURE.md.
 mne==1.6.1
 mne-icalabel==0.7.0
+autoreject==0.4.3        # stage-1 epoch rejection in src/tfr_batch.py
+h5io==0.2.2              # MNE's TFR files
 pyriemann==0.3
 pyxdf==1.16.3
 pylsl==1.16.1
 
 numpy==1.26.4
 scipy==1.15.3
-pandas==2.3.3
-scikit-learn==1.6.1
+pandas==2.2.3
+scikit-learn==1.2.0
 matplotlib==3.10.9
-seaborn==0.13.2
+seaborn==0.12.1
 tqdm
 joblib
 
@@ -25,5 +27,9 @@ ipython
 notebook
 PyQt5
 
-# Optional extras, required only by the deep-learning baselines in
-# src/training.py. Install with:  pip install -r requirements-optional.txt
+# Tests
+pytest==7.3.1
+pyflakes==3.0.1
+
+# Optional extras: pip install -r requirements-optional.txt
+# The bad-channel scan runs in its own environment: requirements-scan.txt

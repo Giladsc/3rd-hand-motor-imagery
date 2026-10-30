@@ -14,10 +14,10 @@ dependencies:
   - python=3.10
   - numpy=1.26.*
   - scipy=1.15.*
-  - pandas=2.3.*
-  - scikit-learn=1.6.*
+  - pandas=2.2.*
+  - scikit-learn=1.2.*
   - matplotlib=3.10.*
-  - seaborn=0.13.*
+  - seaborn=0.12.*
   - tqdm
   - joblib
   - ipython
@@ -27,12 +27,13 @@ dependencies:
   - pip:
       - mne==1.6.1
       - mne-icalabel==0.7.0
+      - autoreject==0.4.3  # stage-1 epoch rejection (src/tfr_batch.py)
+      - h5io==0.2.2        # MNE's TFR files
       - pyriemann==0.3   # Riemannian covariance / tangent-space classifiers
       - pyxdf==1.16.3    # reads the LabRecorder .xdf files
       - pylsl==1.16.1    # real-time acquisition (src/live)
+      - pytest==7.3.1
+      - pyflakes==3.0.1
 
-      # Optional: only src/training.py's deep-learning baselines need these.
-      # Everything else in the project runs without them.
-      # - torch==2.6.0
-      # - braindecode==0.7
-      # - moabb==0.4.6
+      # Optional extras (deep-learning baselines, ASR, mixed-effects models):
+      # pip install -r requirements-optional.txt
