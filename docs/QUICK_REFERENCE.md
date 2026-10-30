@@ -49,14 +49,28 @@ charges the decoder for a ~2 s delay it does not have.
 running it step by step against a live amplifier.
 
 The analyses run from their notebooks — `Windowed_Analysis`, `Full_Epoch_Analysis`,
-`Session_Analysis`, `TFR_Analysis` — each of which is a thin driver over the
-matching `src/*_batch.py` module.
+`Session_Analysis`, `TFR_Analysis`, `Benchmark_Analysis` — each of which is a thin
+driver over the matching module. The batch entry points, all resumable:
+
+```python
+from src import benchmark, loro_windowed, sensor_maps, windowed_batch
+
+windowed_batch.run_windowed_batch()                 # accuracy over time, per participant
+benchmark.run_benchmark_batch(); benchmark.summarize_benchmark()
+loro_windowed.run_loro_batch(cache); loro_windowed.run_within_twins(cache)
+loro_windowed.summarize_loro()                      # held-out block 3 vs its within twin
+sensor_maps.run_sensor_maps(label='TFR_fcz')        # exact step-down sensor maps (~1 min)
+```
+
+The benchmark is the expensive one: about 2.7 core-hours per participant, most of
+it in tuned CSP and FBCSP. Run it as several processes on disjoint participants with
+`OMP_NUM_THREADS=1`; finished entries are fingerprinted and skipped on resume.
 
 ## Participants
 
-Everything is keyed by pseudonym (`S01`, `S02`, …). The map to recording
-filenames lives in `configs/subjects.local.json`, which is gitignored; copy
-`configs/subjects.example.json` to create it.
+Everything is keyed by pseudonym (`S01`, `S02`, … for the study, `P01`, … for
+pilots). The map to recording filenames lives in `configs/subjects.local.json`,
+which is gitignored; copy `configs/subjects.example.json` to create it.
 
 ```python
 from src import subject_ids
@@ -85,7 +99,8 @@ says.
 | `PerformCsd` | Current source density before classification |
 | `PerformAvgRef` | Average reference (required for `AddRefChannel`) |
 | `AddRefChannel` | Reconstruct FCz — see below |
-| `CenterByClass` | Per-class centering — see below |
+| `CenterByClass` / `CenterMode` | Whether and how epochs are centred — see below |
+| `ApplyICA` / `ica_threshold` | ICA cleaning, and the ICLabel probability above which a component is removed (0.80 by default) |
 
 Two settings deserve their own sections because both are easy to get wrong in
 ways that do not raise.
@@ -107,33 +122,63 @@ model and TFR cache — are bit-for-bit unaffected. Turning it on requires
 retraining. Full detail, including the step order that fails silently, in
 [ARCHITECTURE.md](ARCHITECTURE.md#reference-handling-and-the-fcz-channel).
 
-## Per-class centering (`CenterByClass`)
+## Centering (`CenterByClass`, `CenterMode`)
 
 ```python
-params_dict['CenterByClass'] = True    # default; the historical behaviour
+params_dict['CenterByClass'] = True     # default; mean removal on/off
+params_dict['CenterMode'] = 'class'     # default; WHICH mean gets removed
 ```
 
-`EEG_Preprocessing` subtracts from each epoch the mean of all epochs of **that
-epoch's own class**, computed per XDF file. It is **label-dependent** — you must
-know a trial's class to centre it — so the live loop cannot apply it, and a model
-trained with it on is served uncentered data online. It also removes the per-class
+`CenterByClass` is the switch, `CenterMode` picks the recipe (`preprocessing.center_epochs`):
+
+| `CenterMode` | what is subtracted from each epoch | label needed? |
+|---|---|---|
+| `'class'` | the mean of all epochs of **that epoch's own class**, per XDF file | **yes** |
+| `'grand'` | the mean of **all** epochs in that recording, class ignored | no |
+| `'trial'` | the mean of **that trial's own channels** — a re-reference | no |
+
+`'class'` is the historical behaviour and the default. Being label-dependent — you
+must know a trial's class to centre it — the live loop cannot apply it, so a model
+trained this way is served uncentered data online. It also removes the per-class
 evoked response, which is what makes everything downstream *induced* power.
 
-Set it to `False` to leave the evoked response in. The analysis stack
+`'grand'` is the label-free alternative: what it subtracts is exactly the
+`mean_across_epochs` the `Main_Experiment` notebooks pickle beside the model, so the
+live loop **can** reproduce it. It removes only the condition-independent evoked
+response, leaving whatever separates the classes — which is also why
+`dpca+ts+lda` runs on it while `'class'` is a hard error for that pipeline. Because
+`EEG_Preprocessing` runs once per XDF file, `'grand'` is a **per-recording** mean, so
+it removes between-session drift — on one subject, 25.8% of the energy `'class'`
+removes, using no labels at all.
+
+`'trial'` re-references each trial to the mean of its own channels. It is leak-free
+*trivially* — it has no estimation set — but it removes **no** evoked response, so it
+is orthogonal to `'class'` rather than a leak-free version of it. It costs one
+covariance rank, so `csp+svm` and `csp_ovo+svm` (the two unshrunk CSP pipelines) are
+refused on it.
+
+Set `CenterByClass = False` to leave the evoked response in entirely. The benchmark stack
 (`Windowed_`/`Session_`/`Full_Epoch_Analysis.ipynb`) ignores the value in its params
-cell: it builds **both** a centered and an uncentered copy of every participant's
-epochs and pairs them into `<train>2<test>` modes, which is where the cost of this
+cell — both params are derived from the epoch VARIANT being built. It builds a copy of
+every subject's epochs per variant it needs (`centered`, `uncentered`, `trial`,
+`grand`) and pairs them into `<train>2<test>` modes, which is where the cost of this
 transform at inference time is measured. Each notebook runs its own set:
 
 | notebook | modes |
 |---|---|
-| `Windowed_Analysis` | `c2c`, `c2u`, `u2c`, `u2u` — the full 2×2 train/test matrix |
-| `Session_Analysis` | `c2c`, `c2u`, `u2u` — `c2u` is the leak-free one under the `cross` split |
-| `Full_Epoch_Analysis` | `c2c` only by default; `DIAGNOSTIC_MODES` adds `g2g`/`g2u`/`l2l`/`l2u`/`c2u`/`u2u` |
+| `Windowed_Analysis` | `c2c`, `c2u`, `u2c`, `u2u` (the 2×2 matrix) plus `t2t`, `r2r` |
+| `Session_Analysis` | `c2c`, `c2u`, `u2u`, `t2t`, `r2r` — `c2u`/`t2t`/`r2r` are the deployable ones under `cross` |
+| `Full_Epoch_Analysis` | `c2c` only by default; `DIAGNOSTIC_MODES` adds `c2u`/`g2g`/`g2u`/`l2l`/`l2u`/`u2u`/`t2t`/`r2r`/`d2d`/`d2u`/`p2p`/`p2u` |
 
 The letter is the centering recipe each side used: `c` = class means per XDF file
-(what `CenterByClass=True` produces), `g` = global pooled over the participant,
-`l` = fold-local (training trials only), `u` = not centered.
+(what `CenterMode='class'` produces), `g` = global pooled over the subject,
+`l` = fold-local (training trials only), `u` = not centered, `t` = per-trial
+re-reference, `r` = per-recording grand mean, `d` = per-recording grand mean from
+the fold's training trials only, and `p` = class means **within** each recording from
+the fold's training trials only. `c`, `g`, `l` and `p` need labels; `t`, `r` and `d`
+do not, which is why only the latter get diagonal cells — a live system applies them
+on both sides, so a cross cell would describe a preprocessing bug rather than a
+constraint.
 
 ## Live decoder settings
 
@@ -152,16 +197,19 @@ bare literal inside the loop.
 ## Output layout
 
 ```
-Analysis/<label>/            <label> is the class set, e.g. MH_LH_RH_FR
-    Cache/                   preprocessed epochs, shared by all three analyses
-    Windowed/  FullEpoch/  Session/
+Analysis/<label>/            <label> is the class set (+ preprocessing variant)
+    Cache/                   preprocessed epochs, shared by every analysis of the label
+    Windowed/  FullEpoch/  Session/  Benchmark/  Blocks/  CSP/  Protocols/
         Figures/  Metrics/  *_summary.{csv,json}
-TFRs/                        per-participant time-frequency
+Analysis/LORO_3rd_block/     held-out block 3, per problem and cache, with within twins
+TFRs/<label>/                per-participant time-frequency
+Figures/<label>/Group/       group TFR figures, Stats/, SensorMaps/
 Models/                      decoder bundles: model + channel list + params
 ```
 
 All of it is gitignored. The caches and figures are rebuildable, and the summary
-files carry per-participant results that are withheld while collection is ongoing.
+files carry per-participant results. The group-level figures shown in the README
+are copied by hand into `docs/img/`.
 
 ## Gotchas
 
