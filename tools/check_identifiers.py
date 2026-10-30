@@ -7,7 +7,8 @@ Privacy gate: fail if anything that would identify a participant is tracked.
 The identifiers themselves never enter the repository. They are read from two
 gitignored files:
 
-    configs/subjects.local.json      every registry ``source_id`` (pilots included)
+    configs/subjects.local.json      every registry ``source_id`` and ``study_id``
+                                     (pilots included)
     configs/identifiers.local.json   {"identifiers": [...], "allow": [...]}
                                      extra strings (older recording prefixes,
                                      given names) and exact substrings that may
@@ -63,8 +64,10 @@ def load_identifiers():
     if os.path.exists(registry_path):
         with open(registry_path, encoding='utf-8') as handle:
             registry = json.load(handle)
-        identifiers |= {entry['source_id'] for key, entry in registry.items()
-                        if not key.startswith('_') and entry.get('source_id')}
+        for key, entry in registry.items():
+            if not key.startswith('_'):
+                identifiers |= {str(entry[field]) for field in ('source_id', 'study_id')
+                                if entry.get(field)}
     if os.path.exists(extra_path):
         with open(extra_path, encoding='utf-8') as handle:
             extra = json.load(handle)
@@ -78,7 +81,12 @@ def identifier_patterns(identifiers):
     patterns = []
     for ident in identifiers:
         quoted = re.escape(ident)
-        if len(ident) >= 4:
+        if ident.isdigit():
+            # A study number: whole, never as part of a longer number. A short one
+            # (001) only quoted or as a file-name part, where it names someone.
+            regex = (re.compile(r'(?<![0-9])%s(?![0-9])' % quoted) if len(ident) >= 4 else
+                     re.compile(r'''(?<=['"_/\\])%s(?=['"_/\\.])''' % quoted))
+        elif len(ident) >= 4:
             regex = re.compile(r'(?<![A-Za-z])%s(?![a-z])' % quoted, re.I)
         elif len(ident) == 1:
             # A one-letter code is every loop variable; only a recording name counts.
