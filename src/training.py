@@ -77,7 +77,6 @@ import copy
 from sklearn.base import BaseEstimator, TransformerMixin, ClassifierMixin
 
 from .dpca import DPCA, condition_tensor
-from skorch.dataset import ValidSplit
 
 
 class PairwiseCSP(BaseEstimator, TransformerMixin):
@@ -527,10 +526,9 @@ class BandPassFilterBank(BaseEstimator, TransformerMixin):
         return np.stack([sosfiltfilt(sos, X, axis=-1) for sos in sos_per_band], axis=-1)
 
 
-# torch is imported at module scope because BraindecodeClassifier below annotates
-# with it; the braindecode models themselves are imported inside fit(), so a
-# session that never touches a convnet does not pay for loading them.
-import torch
+# torch, skorch and braindecode are optional extras (requirements-optional.txt), so
+# they are imported inside fit(): a session that never touches a convnet neither pays
+# for loading them nor needs them installed.
 
 
 class BraindecodeClassifier(BaseEstimator, ClassifierMixin):
@@ -599,9 +597,11 @@ class BraindecodeClassifier(BaseEstimator, ClassifierMixin):
         return np.ascontiguousarray(X, dtype=np.float32)
 
     def fit(self, X, y):
+        import torch
         from braindecode.models import EEGNetv4, ShallowFBCSPNet
         from braindecode import EEGClassifier
         from skorch.callbacks import EarlyStopping
+        from skorch.dataset import ValidSplit
 
         torch.manual_seed(self.random_state)
         np.random.seed(self.random_state)

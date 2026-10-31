@@ -1074,7 +1074,8 @@ def load_montage(current_path, ref_channel=REF_CHANNEL_NAME):
     The montage file itself is left untouched. A fresh DigMontage is returned on
     every call, so the rename can never mutate a montage held by a caller.
     """
-    montage = mne.channels.read_custom_montage((f"{current_path}\Montages\CACS-64_REF.bvef"), head_size=0.095, coord_frame=None)
+    montage = mne.channels.read_custom_montage(Path(current_path) / 'Montages' / 'CACS-64_REF.bvef',
+                                               head_size=0.095, coord_frame=None)
     if 'REF' in montage.ch_names and ref_channel not in montage.ch_names:
         montage.rename_channels({'REF': ref_channel})
     return montage
