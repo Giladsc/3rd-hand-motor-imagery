@@ -90,9 +90,10 @@ channels × frequencies × times.
 Where each number comes from: [docs/RESULTS.md](docs/RESULTS.md).
 
 <p align="center">
-  <img width="800" alt="Group-average ERD/ERS for third hand, right hand, left hand and fixated rest, Mu and Beta bands, stepping through the 5 s of imagery" src="docs/img/erd_over_time.gif" />
+  <a href="https://giladsc.github.io/3rd-hand-motor-imagery/erd-viewer/"><img width="800" alt="Group-average ERD/ERS for third hand, right hand, left hand and fixated rest, Mu and Beta bands, stepping through the 5 s of imagery" src="docs/img/erd_over_time.gif" /></a>
   <br>
-  <sub>Group-average ERD (blue) and ERS (red) for each condition, Mu and Beta, in 0.2 s steps through the 5 s of imagery (N = 21).</sub>
+  <sub>Group-average ERD (blue) and ERS (red) for each condition, Mu and Beta, in 0.2 s steps through the 5 s of imagery (N = 21).<br>
+  Pause and step through it in the <a href="https://giladsc.github.io/3rd-hand-motor-imagery/erd-viewer/">interactive viewer</a>.</sub>
 </p>
 
 ### Validity checks
